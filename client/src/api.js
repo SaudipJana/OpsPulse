@@ -1,6 +1,6 @@
-export async function api(path, { token, method = 'GET', body } = {}) {
+export async function api(path, { token, method = 'GET', body, signal } = {}) {
   const response = await fetch((import.meta.env.VITE_API_URL || '/api') + path, {
-    method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    method, signal, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
   const data = await response.json().catch(() => ({}));
