@@ -78,12 +78,27 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
       const r=await req(path+'/check','POST',undefined,token);
       assert.equal(r.status,200); return r.body;
     }
+    assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
+    assert.equal((await check()).status,'up');
+    assert.equal((await req(path+'/demo','PATCH',{healthy:false},token)).status,200);
     assert.equal((await check()).status,'degraded');
     assert.equal((await check()).status,'down');
     assert.equal((await check()).failures,3);
     let incidents=await req('/incidents','GET',undefined,token);
     const automatic=incidents.body.filter(i=>i.monitorId===id);
     assert.equal(automatic.length,1);assert.equal(automatic[0].status,'open');
+    assert.equal(automatic[0].blackBox,undefined);
+    const evidencePath='/incidents/'+automatic[0]._id+'/black-box';
+    assert.equal((await req(evidencePath)).status,401);
+    assert.equal((await req(evidencePath,'GET',undefined,other)).status,404);
+    const captured=await req(evidencePath,'GET',undefined,token);
+    assert.equal(captured.status,200);
+    assert.equal(captured.body.available,true);
+    assert.equal(captured.body.baselineCount,1);
+    assert.equal(captured.body.totalChecks,3);
+    assert.equal(captured.body.failedChecks,3);
+    assert.equal(captured.body.recoveredAt,null);
+    assert.equal(captured.body.peakMs,null);
     assert.equal((await req(path,'PATCH',{target:'https://example.com/'},token)).status,409);
     assert.equal((await req('/incidents','GET',undefined,other)).body.length,0);
     assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
@@ -91,6 +106,11 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     incidents=await req('/incidents','GET',undefined,token);
     const firstOutage=incidents.body.find(i=>i.monitorId===id);
     assert.equal(firstOutage.status,'resolved');
+    const recoveredReport=(await req(evidencePath,'GET',undefined,token)).body;
+    assert.equal(recoveredReport.totalChecks,4);
+    assert.equal(recoveredReport.failedChecks,3);
+    assert.ok(recoveredReport.recoveredAt);
+    assert.ok(recoveredReport.events.some(e=>e.phase==='Recovery'));
     assert.equal((await req(path+'/demo','PATCH',{healthy:false},token)).status,200);
     assert.equal((await check()).status,'degraded');
     assert.equal((await check()).status,'down');
@@ -116,6 +136,9 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal((await req(path,'DELETE',undefined,token)).status,200);
     assert.equal((await req('/monitors','GET',undefined,token)).body.length,0);
     assert.equal((await req('/incidents','GET',undefined,token)).body.filter(i=>i.monitorId===id).length,2);
+    const retained=(await req(evidencePath,'GET',undefined,token)).body;
+    assert.deepEqual(retained,recoveredReport);
+    assert.equal((await req('/incidents/'+manual.body._id+'/black-box','GET',undefined,token)).body.available,false);
   } finally {
     if(server)await new Promise(resolve=>server.close(resolve));
     await mongoose.connection.dropDatabase();
