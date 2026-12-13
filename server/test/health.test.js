@@ -30,3 +30,18 @@ test('sample statistics exclude simulated latency', () => {
 test('demo results are explicitly simulated', async () => {
   assert.deepEqual(await checkHealth({target:'demo',demoHealthy:false}),{ok:false,statusCode:503,durationMs:null,reason:'Simulated failure'});
 });
+
+test('a nonexistent live hostname never returns a simulated success', async () => {
+  const previous = process.env.MONITOR_ALLOWED_URLS;
+  const target = 'https://opspulse-nonexistent.invalid/';
+  process.env.MONITOR_ALLOWED_URLS = target;
+  try {
+    const result = await checkHealth({target,demoHealthy:true});
+    assert.equal(result.ok,false);
+    assert.equal(result.statusCode,null);
+    assert.equal(typeof result.durationMs,'number');
+  } finally {
+    if (previous === undefined) delete process.env.MONITOR_ALLOWED_URLS;
+    else process.env.MONITOR_ALLOWED_URLS = previous;
+  }
+});

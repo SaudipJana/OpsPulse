@@ -54,7 +54,7 @@ export async function checkHealth(monitor) {
     });
     return result(status >= 200 && status < 300, status, 'HTTP ' + status);
   } catch (error) {
-    return result(false, null, error.name === 'AbortError' ? 'Request timed out' : 'Network or TLS error');
+    return result(false, null, ['ENOTFOUND','ENODATA'].includes(error.code) ? 'DNS lookup failed: host not found or no IPv4 address' : error.name === 'AbortError' || error.code === 'ETIMEOUT' ? 'Request timed out' : 'Network or TLS error');
   }
 }
 
