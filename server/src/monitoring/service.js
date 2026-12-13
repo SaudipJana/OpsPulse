@@ -24,7 +24,7 @@ export async function runCheck(id, owner) {
       const query = { monitorId: monitor._id, outageKey: next.outageKey };
       try {
         await Incident.updateOne(query, { $setOnInsert: {
-          owner: monitor.owner, title: ('Service unavailable: ' + monitor.name).slice(0,120),
+          owner: monitor.owner, title: ((monitor.target === 'demo' ? '[Demo] Service unavailable: ' : 'Service unavailable: ') + monitor.name).slice(0,120),
           service: monitor.name, description: 'Two consecutive failed health checks. Latest result: ' + sample.reason,
           severity: 'high', status: 'open', dueAt: deadline('high', now),
           activity: [{ message: 'Incident automatically created by monitor', at: now }]
@@ -46,6 +46,16 @@ export async function runCheck(id, owner) {
     if (monitor.history.length > 100) monitor.history = monitor.history.slice(-100);
     await monitor.save();
     return presentMonitor(monitor);
+  } finally { inFlight.delete(key); }
+}
+
+export async function removeMonitor(id, owner) {
+  const key = String(id);
+  if (inFlight.has(key)) return 'busy';
+  inFlight.add(key);
+  try {
+    const monitor = await Monitor.findOneAndDelete({ _id: id, owner });
+    return monitor ? 'removed' : 'missing';
   } finally { inFlight.delete(key); }
 }
 
