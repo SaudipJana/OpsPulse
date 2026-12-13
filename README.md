@@ -9,7 +9,8 @@ OpsPulse is a MERN application for reporting technical incidents, tracking SLA d
 - Monitor approved HTTPS services with a roughly one-minute background schedule, manual checks, status history and measured response time.
 - Open one automated incident after two consecutive failed checks; resolve it on recovery.
 - Deterministic demo mode for simulating failures/recovery without network requests.
-- Dashboard with recent check success rates, latency trend, incident counts and SLA breaches.
+- Dashboard with recent check success rates, latency trend, incident counts, severity breakdown, mean time to resolve (MTTR), and SLA compliance.
+- Edit, pause, resume and remove service monitors. Target changes reset check history and require any active linked incidents to be resolved first.
 - Account-scoped API authorization, request validation, error handling, rate limiting, and server-controlled endpoint allowlist.
 
 ## Technology
@@ -30,7 +31,9 @@ flowchart LR
 
 ```text
 client/src/           React dashboard, monitor panel, API wrapper
-server/src/           Express, models, validation, startup
+server/src/           Express composition, models, validation, startup
+server/src/routes/    Authentication and incident endpoints
+server/src/middleware/ JWT verification, validation and HTTP errors
 server/src/monitoring/ Health check logic, scheduler, monitor routes
 server/test/          Unit and database integration tests
 docs/                 Setup, test checklist and AI development log
@@ -76,10 +79,10 @@ Live monitoring is the default in the form; select an approved endpoint explicit
 cd server
 npm test
 ```
-Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integration tests (creates and drops a uniquely named test database). Otherwise integration tests skip. Run `npm run build` from client. GitHub Actions is configured for both checks using a separate MongoDB service. See [test checklist](docs/test-checklist.md) for manual verification. A workflow configuration is not proof that checks passed.
+Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integration tests (creates and drops a uniquely named test database). Otherwise integration tests skip. Run `npm test` and `npm run build` from client. GitHub Actions is configured for both checks using a separate MongoDB service. See [test checklist](docs/test-checklist.md) for manual verification. A workflow configuration is not proof that checks passed.
 
 ## Security and limitations
-Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Metrics are sample-based, not time-weighted uptime. Do not use this as a production paging system.
+Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Monitor metrics are sample-based, not time-weighted uptime. Paused monitors retain history and do not run checks; pausing does not resolve existing incidents. Incident analytics cover the latest 200 incidents including demo incidents. MTTR uses creation to latest resolution. Do not use this as a production paging system.
 
 ## AI development experience
 ChatGPT assisted with the initial scaffold and monitoring implementation. Code0 activity must be personally performed and accurately documented by the candidate. See [development log](docs/development-log.md) for the proposed tasks and recording template. No Code0 activity is claimed as completed.
