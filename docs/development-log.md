@@ -48,6 +48,10 @@ ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor 
 
 For each activity, add the actual files you reviewed, suggestions accepted or rejected, commands executed, observed results and what you learned. Use your own experience and do not claim checks you did not perform. GitHub Actions results are automated evidence, not a substitute for personal understanding or manual checks.
 
+## Subsequent ChatGPT-assisted addition
+
+Incident Black Box was implemented separately after the five recorded Code0 tasks. It adds bounded incident-owned monitoring evidence, an owner-scoped report endpoint, chronological replay and a deterministic downloadable postmortem. It does not represent an additional Code0 activity. Verify with the automated tests and the actual demo workflow.
+
 ## Known limitations
 
 See README and test checklist. Do not expose secrets in screenshots, commits or logs.

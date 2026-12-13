@@ -11,6 +11,28 @@ const activitySchema = new Schema({
   at: { type: Date, default: Date.now }
 }, { _id: false });
 
+const checkSchema = new Schema({
+  ok: { type: Boolean, required: true },
+  statusCode: { type: Number, default: null },
+  inconclusive: { type: Boolean, default: false },
+  durationMs: { type: Number, default: null },
+  reason: String,
+  at: { type: Date, required: true }
+}, { _id: false });
+const evidenceSchema = new Schema({
+  mode: { type: String, enum: ['demo','live'], required: true },
+  firstFailureAt: { type: Date, required: true },
+  capturedAt: { type: Date, required: true },
+  recoveredAt: { type: Date, default: null },
+  baseline: { type: [checkSchema], default: [] },
+  samples: { type: [checkSchema], default: [] },
+  totalChecks: { type: Number, required: true },
+  failedChecks: { type: Number, required: true },
+  restrictedChecks: { type: Number, default: 0 },
+  peakMs: { type: Number, default: null },
+  incompleteAtStart: { type: Boolean, default: false }
+}, { _id: false });
+
 const incidentSchema = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   title: { type: String, required: true, trim: true, maxlength: 120 },
@@ -24,6 +46,7 @@ const incidentSchema = new Schema({
   resolution: { type: String, default: '', maxlength: 2000 },
   monitorId: { type: Schema.Types.ObjectId, ref: 'Monitor' },
   outageKey: String,
+  blackBox: { type: evidenceSchema, select: false },
   activity: [activitySchema]
 }, { timestamps: true });
 incidentSchema.index({ owner: 1, createdAt: -1 });
@@ -31,14 +54,6 @@ incidentSchema.index({ status: 1, dueAt: 1, escalatedAt: 1 });
 incidentSchema.index({ monitorId: 1, outageKey: 1 }, { unique: true,
   partialFilterExpression: { monitorId: { $exists: true }, outageKey: { $exists: true } } });
 
-const checkSchema = new Schema({
-  ok: { type: Boolean, required: true },
-  statusCode: { type: Number, default: null },
-  inconclusive: { type: Boolean, default: false },
-  durationMs: { type: Number, default: null },
-  reason: String,
-  at: { type: Date, required: true }
-}, { _id: false });
 const monitorSchema = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   name: { type: String, required: true, maxlength: 100 },

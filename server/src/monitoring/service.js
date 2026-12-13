@@ -1,6 +1,7 @@
 import { Monitor, Incident } from '../models.js';
 import { deadline } from '../domain.js';
 import { checkHealth, nextHealthState, summarize } from './health.js';
+import { beginEvidence, appendEvidence } from './blackBox.js';
 
 const inFlight = new Set();
 export function presentMonitor(monitor) {
@@ -30,15 +31,24 @@ export async function runCheck(id, owner) {
     const next = nextHealthState(monitor, sample, now);
     if (next.outageKey) {
       // Unique monitor/outage index makes repeated failures idempotent.
-      const query = { monitorId: monitor._id, outageKey: next.outageKey };
+      const query = { monitorId: monitor._id, outageKey: next.outageKey, owner: monitor.owner };
       try {
         await Incident.updateOne(query, { $setOnInsert: {
           owner: monitor.owner, title: ((monitor.target === 'demo' ? '[Demo] Service unavailable: ' : 'Service unavailable: ') + monitor.name).slice(0,120),
-          service: monitor.name, description: 'Two consecutive failed health checks. Latest result: ' + sample.reason,
+          service: monitor.name, description: 'Two confirmed failed health checks. Latest result: ' + sample.reason,
           severity: 'high', status: 'open', dueAt: deadline('high', now),
-          activity: [{ message: 'Incident automatically created by monitor', at: now }]
+          activity: [{ message: 'Incident automatically created by monitor', at: now }],
+          blackBox: beginEvidence(monitor, next.outageKey, { ...sample, at: now })
         } }, { upsert: true, runValidators: true });
       } catch (err) { if (err.code !== 11000) throw err; }
+    }
+    const evidenceKey = next.outageKey || monitor.failureSince?.toISOString();
+    if (evidenceKey) {
+      await Incident.updateOne({
+        monitorId: monitor._id, outageKey: evidenceKey, owner: monitor.owner,
+        blackBox: { $exists: true }, 'blackBox.recoveredAt': null,
+        'blackBox.samples.at': { $ne: now }
+      }, appendEvidence({ ...sample, at: now }));
     }
     if (sample.ok && monitor.failureSince) {
       await Incident.updateOne({

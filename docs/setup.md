@@ -39,6 +39,7 @@ GET /api/auth/me — validate current session
 GET /api/incidents
 POST /api/incidents
 PATCH /api/incidents/:id/status
+GET /api/incidents/:id/black-box — owner-only captured evidence and deterministic postmortem; returns available:false for manual and older incidents without evidence
 
 SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents retain the original deadline.
 
@@ -54,7 +55,7 @@ SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents
 
 For live monitoring, type a public HTTPS hostname or URL directly into the form. For restricted deployments set MONITOR_RESTRICT_TARGETS=true and MONITOR_ALLOWED_URLS=https://example.com/,https://www.google.com/ in server/.env, then restart. Demo monitor names are labels only; demo checks do not contact websites.
 
-Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only. Paused monitors are excluded from scheduling and reject manual checks; they retain history and active incidents. Resume restarts normal scheduling.
+Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two confirmed failures create an incident with a stable outage key. The incident captures up to 10 pre-outage checks and retains up to 120 recent outage samples separately from monitor history. Restricted responses do not count toward failures or confirm recovery. Recovery resolves the associated active incident. Success rates cover the retained samples only. Paused monitors are excluded from scheduling and reject manual checks; they retain history and active incidents. Resume restarts normal scheduling.
 
 ## Deployment guidance
 Run a single always-on backend process with MongoDB Atlas. Set CLIENT_ORIGIN to the exact frontend origin. Build the frontend with VITE_API_URL pointing to your backend's /api (e.g. https://your-api.example.com/api). Configure HTTPS, a secure JWT_SECRET, Atlas IP allowlist, and outbound network restrictions. Sleeping/free-tier instances cannot guarantee uninterrupted checks. No deployment is currently claimed.

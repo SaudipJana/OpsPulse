@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Incident } from '../models.js';
 import { incidentInput, statusInput, deadline, canTransition, isBreached } from '../domain.js';
 import { fail, validate } from '../middleware/http.js';
+import { buildPostmortem } from '../monitoring/blackBox.js';
 
 export async function list(req, res) {
   const incidents = await Incident.find({ owner: req.userId }).sort({ createdAt: -1 }).limit(200).lean();
@@ -35,4 +36,12 @@ export async function updateStatus(req, res) {
   );
   if (!updated) return fail(res, 409, 'Incident changed; refresh and try again');
   res.json(updated);
+}
+
+export async function blackBox(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid incident ID');
+  const incident = await Incident.findOne({ _id: req.params.id, owner: req.userId })
+    .select('+blackBox').lean();
+  if (!incident) return fail(res, 404, 'Incident not found');
+  res.json(buildPostmortem(incident));
 }

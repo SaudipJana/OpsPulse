@@ -3,6 +3,7 @@ import {Activity,Plus,RefreshCw,Search} from 'lucide-react';
 import {useRequest} from './hooks/useRequest.js';
 import {usePolling} from './hooks/usePolling.js';
 import {Dialog,Skeleton,useToast} from './components/Feedback.jsx';
+import IncidentBlackBox from './components/IncidentBlackBox.jsx';
 
 const severity=['critical','high','medium','low'];
 const statuses=['open','investigating','resolved','closed'];
@@ -14,13 +15,14 @@ export default function IncidentsPage({session,onLogout}){
   const request=useRequest(session,onLogout),notify=useToast();
   const {data:items,loading,refreshing,error:loadError,refresh}=usePolling(signal=>request('/incidents',{signal}),[]);
   const [query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[form,setForm]=useState(null);
+  const [showEvidence,setShowEvidence]=useState(false);
   const [selected,setSelected]=useState(null),[next,setNext]=useState(''),[resolution,setResolution]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const lock=useRef(false);
   const current=items.find(i=>i._id===selected);
   const filtered=useMemo(()=>items.filter(i=>(filter==='all'||i.status===filter)&&[i.title,i.service,i.severity].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))),[items,filter,query]);
   function openCreate(){setForm({...blank});setSelected(null);setError('');}
-  function openDetails(id){setSelected(id);setForm(null);setNext('');setResolution('');setError('');}
+  function openDetails(id){setShowEvidence(false);setSelected(id);setForm(null);setNext('');setResolution('');setError('');}
   async function perform(operation,message,after){
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');
@@ -72,6 +74,7 @@ export default function IncidentsPage({session,onLogout}){
           {next==='resolved'&&transitions[current.status].includes(next)&&<label>Resolution notes<textarea required minLength={3} maxLength={2000} value={resolution} onChange={e=>setResolution(e.target.value)}/></label>}
           <button disabled={busy||!transitions[current.status].includes(next)}>{busy?'Updating…':'Update status'}</button>
         </form>
+        {current.monitorId&&<><button type="button" className="secondary evidence-toggle" aria-expanded={showEvidence} onClick={()=>setShowEvidence(v=>!v)}><Activity size={17}/> {showEvidence?'Hide':'Open'} Incident Black Box</button>{showEvidence&&<IncidentBlackBox key={current._id} incident={current} session={session} onLogout={onLogout}/>}</>}
         <h3>Activity timeline</h3><ul className="timeline">{current.activity.map((a,i)=><li key={i}>{a.message}<small>{date(a.at)}</small></li>)}</ul>
       </div>
     </Dialog>}
