@@ -11,6 +11,10 @@ Record actual results, dates, and screenshots. Do not claim a test passed before
 - Simulate recovery, run a check after cooldown and verify the incident is resolved.
 - Add a real approved endpoint, verify HTTP status and latency (depends on external network).
 - Verify a second account cannot read or modify the first account's data.
+- Edit a monitor name; pause it and confirm manual checks return 409; resume and check again.
+- Change an endpoint with no active outage and confirm history resets. Verify active outages block endpoint changes.
+- Verify severity counts, MTTR and resolved-within-SLA against known incident records.
+- From client: npm test to verify analytics calculations.
 - Check the mobile layout and refresh behavior.
 - Capture actual dashboard and monitor screenshots without secrets; add links to README.
 - Complete 3–5 actual Code0 tasks and document them in development-log.md.
