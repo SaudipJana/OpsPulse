@@ -39,6 +39,13 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     const created=await req('/monitors','POST',{name:'Demo API',target:'demo'},token);
     assert.equal(created.status,201);
     const id=created.body._id, path='/monitors/'+id;
+    assert.equal((await req(path,'PATCH',{paused:true},other)).status,404);
+    assert.equal((await req(path,'PATCH',{name:'Renamed API'},token)).body.name,'Renamed API');
+    assert.equal((await req(path,'PATCH',{target:'https://example.com/'},token)).status,400);
+    assert.equal((await req(path,'PATCH',{paused:true},token)).body.paused,true);
+    assert.equal((await req(path+'/check','POST',undefined,token)).status,409);
+    assert.equal((await req('/monitors','GET',undefined,token)).body[0].history.length,0);
+    assert.equal((await req(path,'PATCH',{paused:false},token)).body.paused,false);
     assert.equal((await req(path+'/check','POST',undefined,other)).status,404);
     assert.equal((await req(path+'/demo','PATCH',{healthy:false},token)).status,200);
     async function check(){
@@ -63,6 +70,12 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal((await req(path,'DELETE',undefined,token)).status,200);
     assert.equal((await req('/monitors','GET',undefined,token)).body.length,0);
     assert.equal((await req('/incidents','GET',undefined,token)).body.filter(i=>i.monitorId===id).length,1);
+    const analytics=await req('/incidents/analytics','GET',undefined,token);
+    assert.equal(analytics.status,200);
+    assert.equal(analytics.body.total,2);
+    assert.equal(analytics.body.bySeverity.high,2);
+    assert.equal(analytics.body.resolvedSamples,2);
+    assert.equal((await req('/incidents/analytics','GET',undefined,other)).body.total,0);
   } finally {
     if(server)await new Promise(resolve=>server.close(resolve));
     await mongoose.connection.dropDatabase();
