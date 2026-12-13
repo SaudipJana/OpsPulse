@@ -1,4 +1,4 @@
-import React,{createContext,useContext,useEffect,useId,useRef,useState} from 'react';
+import React,{createContext,useCallback,useContext,useEffect,useId,useRef,useState} from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
 const ToastContext=createContext(()=>{});
@@ -7,7 +7,8 @@ export function ToastProvider({children}){
   const [toast,setToast]=useState(null);
   const count=useRef(0);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(null),5000);return()=>clearTimeout(timer);},[toast]);
-  return <ToastContext.Provider value={(message,kind='success')=>setToast({message,kind,id:++count.current})}>
+  const notify=useCallback((message,kind='success')=>setToast({message,kind,id:++count.current}),[]);
+  return <ToastContext.Provider value={notify}>
     {children}<div className="toast-region" role="status" aria-live="polite">{toast&&<div className={'toast '+toast.kind}>
       {toast.kind==='error'?<AlertCircle size={20}/>:<CheckCircle2 size={20}/>}
       <span>{toast.message}</span><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast(null)}><X size={16}/></button>
@@ -29,8 +30,8 @@ export function Dialog({title,children,onClose,busy=false,wide=false}){
     <div className="dialog-body">{children}</div>
   </dialog>;
 }
-export function ConfirmDialog({title,description,confirmLabel='Confirm',onConfirm,onClose,danger=false,busy=false}){
-  return <Dialog title={title} onClose={onClose} busy={busy}><p>{description}</p><div className="dialog-actions">
+export function ConfirmDialog({title,description,confirmLabel='Confirm',onConfirm,onClose,danger=false,busy=false,error=''}){
+  return <Dialog title={title} onClose={onClose} busy={busy}>{error&&<div role="alert" className="error">{error}</div>}<p>{description}</p><div className="dialog-actions">
     <button type="button" autoFocus className="secondary" disabled={busy} onClick={onClose}>Cancel</button>
     <button type="button" className={danger?'danger-button':''} disabled={busy} onClick={onConfirm}>{confirmLabel}</button>
   </div></Dialog>;
