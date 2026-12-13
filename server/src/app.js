@@ -8,6 +8,8 @@ import mongoose from 'mongoose';
 import { User, Incident } from './models.js';
 import { credentials, incidentInput, statusInput, deadline, canTransition, isBreached } from './domain.js';
 
+import monitorRoutes from './monitoring/routes.js';
+
 const app = express();
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
@@ -45,6 +47,7 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
   res.json({ token: tokenFor(user), email: user.email });
 });
 
+app.use('/api/monitors', authenticate, monitorRoutes);
 app.use('/api/incidents', authenticate);
 app.get('/api/incidents', async (req, res) => {
   const incidents = await Incident.find({ owner: req.userId }).sort({ createdAt: -1 }).limit(200).lean();
