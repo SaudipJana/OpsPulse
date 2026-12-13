@@ -1,6 +1,6 @@
 import https from 'node:https';
 import { Resolver } from 'node:dns/promises';
-import { isIPv4 } from 'node:net';
+import { isIPv4, isIP } from 'node:net';
 import { performance } from 'node:perf_hooks';
 
 export function allowedTargets(raw = process.env.MONITOR_ALLOWED_URLS || 'https://example.com/') {
@@ -24,6 +24,28 @@ export function isPublicIPv4(ip) {
     (a === 203 && b === 0 && c === 113));
 }
 
+// Free-entry monitors accept public DNS hostnames over HTTPS only.
+export function normalizeTarget(raw) {
+  if (raw === 'demo') return raw;
+  if (typeof raw !== 'string') throw new Error('Enter a website URL');
+  const value = raw.trim();
+  if (!value || value.length > 500 || /[\s\\\x00-\x1f\x7f]/.test(value)) throw new Error('Enter a valid HTTPS website URL');
+  let url;
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : 'https://' + value); }
+  catch { throw new Error('Enter a valid HTTPS website URL'); }
+  const host = url.hostname.toLowerCase().replace(/\.$/,'');
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash ||
+      isIP(host) || host.startsWith('[') || !host.includes('.') ||
+      /(^|\.)(localhost|local|internal|lan|onion)$/.test(host) || host.endsWith('.home.arpa') ||
+      url.href.length > 500) {
+    throw new Error('Use a public HTTPS hostname on port 443, without credentials or fragments');
+  }
+  if (process.env.MONITOR_RESTRICT_TARGETS === 'true' && !allowedTargets().includes(url.href)) {
+    throw new Error('This endpoint is not approved by the server operator');
+  }
+  return url.href;
+}
+
 export async function checkHealth(monitor) {
   if (monitor.target === 'demo') {
     return { ok: monitor.demoHealthy, statusCode: monitor.demoHealthy ? 200 : 503,
@@ -34,8 +56,10 @@ export async function checkHealth(monitor) {
     ok, statusCode, reason, durationMs: Math.round(performance.now() - started)
   });
   try {
-    if (!allowedTargets().includes(monitor.target)) return result(false, null, 'Endpoint removed from allowlist');
-    const url = new URL(monitor.target);
+    let target;
+    try { target = normalizeTarget(monitor.target); }
+    catch (error) { return result(false, null, error.message); }
+    const url = new URL(target);
     const resolver = new Resolver({ timeout: 2000, tries: 1 });
     const addresses = isIPv4(url.hostname) ? [url.hostname] : await resolver.resolve4(url.hostname);
     if (!addresses.length || addresses.some(ip => !isPublicIPv4(ip))) {
