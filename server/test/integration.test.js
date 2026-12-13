@@ -59,6 +59,10 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     incidents=await req('/incidents','GET',undefined,token);
     assert.equal(incidents.body.find(i=>i.monitorId===id).status,'resolved');
     assert.equal((await req('/monitors','GET',undefined,other)).body.length,0);
+    assert.equal((await req(path,'DELETE',undefined,other)).status,404);
+    assert.equal((await req(path,'DELETE',undefined,token)).status,200);
+    assert.equal((await req('/monitors','GET',undefined,token)).body.length,0);
+    assert.equal((await req('/incidents','GET',undefined,token)).body.filter(i=>i.monitorId===id).length,1);
   } finally {
     if(server)await new Promise(resolve=>server.close(resolve));
     await mongoose.connection.dropDatabase();
