@@ -134,3 +134,90 @@ test('optional operator allowlist still restricts typed targets', () => {
   try {assert.equal(normalizeTarget('example.org'),'https://example.org/');assert.throws(()=>normalizeTarget('other.example.org'));}
   finally {if(old===undefined)delete process.env.MONITOR_RESTRICT_TARGETS;else process.env.MONITOR_RESTRICT_TARGETS=old;if(list===undefined)delete process.env.MONITOR_ALLOWED_URLS;else process.env.MONITOR_ALLOWED_URLS=list;}
 });
+
+test('restricted HTTP responses do not advance or clear an outage', async t => {
+  t.mock.method(Resolver.prototype,'resolve4',async()=>['8.8.8.8']);
+  t.mock.method(https,'request',(_url,_options,callback)=>{
+    callback({statusCode:403,headers:{},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.statusCode,403);
+  assert.equal(sample.ok,false);
+  assert.equal(sample.inconclusive,true);
+  const previous={failures:2,failureSince:new Date('2026-12-13T00:00:00Z')};
+  const next=nextHealthState(previous,sample,new Date());
+  assert.equal(next.status,'restricted');
+  assert.equal(next.failures,2);
+  assert.equal(next.failureSince,previous.failureSince);
+  assert.equal(next.outageKey,null);
+  const recovered=nextHealthState(next,{ok:true},new Date());
+  assert.equal(recovered.status,'up');
+  assert.equal(recovered.failureSince,null);
+  assert.equal(summarize([sample]).successRate,null);
+  assert.equal(summarize([sample,{ok:true,durationMs:10}]).successRate,100);
+});
+test('HTTPS redirects are independently resolved and pinned', async t => {
+  const resolved=[];
+  t.mock.method(Resolver.prototype,'resolve4',async host=>{
+    resolved.push(host);return [host==='monitor.example'?'8.8.8.8':'1.1.1.1'];
+  });
+  const requests=[];
+  t.mock.method(https,'request',(url,options,callback)=>{
+    options.lookup(url.hostname,{},(_err,address)=>requests.push([url.href,address]));
+    callback({statusCode:requests.length===1?302:200,headers:requests.length===1?{location:'https://other.example/health'}:{},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.ok,true);
+  assert.equal(sample.statusCode,200);
+  assert.match(sample.reason,/1 redirect/);
+  assert.deepEqual(resolved,['monitor.example','other.example']);
+  assert.deepEqual(requests,[['https://monitor.example/','8.8.8.8'],['https://other.example/health','1.1.1.1']]);
+});
+test('redirects to private IP literals never open a second connection', async t => {
+  t.mock.method(Resolver.prototype,'resolve4',async()=>['8.8.8.8']);
+  const request=t.mock.method(https,'request',(_url,_options,callback)=>{
+    callback({statusCode:302,headers:{location:'https://127.0.0.1/'},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.ok,false);
+  assert.equal(sample.inconclusive,true);
+  assert.equal(request.mock.callCount(),1);
+});
+test('redirect DNS answers are checked before connecting', async t => {
+  t.mock.method(Resolver.prototype,'resolve4',async host=>host==='monitor.example'?['8.8.8.8']:['10.0.0.1']);
+  const request=t.mock.method(https,'request',(_url,_options,callback)=>{
+    callback({statusCode:302,headers:{location:'https://other.example/'},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.ok,false);
+  assert.equal(sample.reason,'Endpoint resolves to a prohibited address');
+  assert.equal(request.mock.callCount(),1);
+});
+test('redirect loops stop without a repeated network connection', async t => {
+  t.mock.method(Resolver.prototype,'resolve4',async()=>['8.8.8.8']);
+  const request=t.mock.method(https,'request',(_url,_options,callback)=>{
+    callback({statusCode:302,headers:{location:'/'},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.ok,false);
+  assert.equal(sample.reason,'Redirect loop detected');
+  assert.equal(request.mock.callCount(),1);
+});
+test('redirect chain cannot exceed three hops', async t => {
+  t.mock.method(Resolver.prototype,'resolve4',async()=>['8.8.8.8']);
+  let calls=0;
+  t.mock.method(https,'request',(_url,_options,callback)=>{
+    calls++;
+    callback({statusCode:302,headers:{location:'/hop'+calls},destroy(){}});
+    return {on(){return this;},end(){}};
+  });
+  const sample=await checkHealth({target:'https://monitor.example/'});
+  assert.equal(sample.ok,false);
+  assert.equal(sample.reason,'Redirect limit exceeded');
+  assert.equal(calls,4);
+});
