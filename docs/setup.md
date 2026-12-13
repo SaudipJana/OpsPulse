@@ -49,6 +49,10 @@ SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents
 - POST /api/monitors/:id/check — run an immediate check (five-second cooldown; returns current state during cooldown)
 - PATCH /api/monitors/:id/demo — {healthy: true/false}; only for demo targets
 
+- DELETE /api/monitors/:id — remove an owned monitor and check history; retains incidents
+
+For live monitoring, set e.g. MONITOR_ALLOWED_URLS=https://example.com/,https://www.google.com/ in server/.env, restart the backend, and select the actual URL in the form. Demo monitor names are labels only; demo checks do not contact websites.
+
 Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only.
 
 ## Deployment guidance
