@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import https from 'node:https';
+import { Resolver } from 'node:dns/promises';
 import { allowedTargets, isPublicIPv4, nextHealthState, summarize, checkHealth } from '../src/monitoring/health.js';
 
 test('allowlist rejects insecure URLs, credentials and nonstandard ports', () => {
@@ -44,4 +46,79 @@ test('a nonexistent live hostname never returns a simulated success', async () =
     if (previous === undefined) delete process.env.MONITOR_ALLOWED_URLS;
     else process.env.MONITOR_ALLOWED_URLS = previous;
   }
+});
+
+test('DNS answers containing a prohibited address are rejected before connecting', async t => {
+  const target = 'https://monitor.example/';
+  const previous = process.env.MONITOR_ALLOWED_URLS;
+  process.env.MONITOR_ALLOWED_URLS = target;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MONITOR_ALLOWED_URLS;
+    else process.env.MONITOR_ALLOWED_URLS = previous;
+  });
+  t.mock.method(Resolver.prototype, 'resolve4', async () => ['8.8.8.8', '169.254.169.254']);
+  const request = t.mock.method(https, 'request', () => {
+    throw new Error('A prohibited DNS answer must not be contacted');
+  });
+
+  const result = await checkHealth({ target });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'Endpoint resolves to a prohibited address');
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test('DNS timeout is reported as a failed health check', async t => {
+  const target = 'https://monitor.example/';
+  const previous = process.env.MONITOR_ALLOWED_URLS;
+  process.env.MONITOR_ALLOWED_URLS = target;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MONITOR_ALLOWED_URLS;
+    else process.env.MONITOR_ALLOWED_URLS = previous;
+  });
+  t.mock.method(Resolver.prototype, 'resolve4', async () => {
+    const error = new Error('DNS timed out');
+    error.code = 'ETIMEOUT';
+    throw error;
+  });
+
+  const result = await checkHealth({ target });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.statusCode, null);
+  assert.equal(result.reason, 'Request timed out');
+});
+
+test('the approved DNS answer is pinned to the HTTPS request', async t => {
+  const target = 'https://monitor.example/health';
+  const previous = process.env.MONITOR_ALLOWED_URLS;
+  process.env.MONITOR_ALLOWED_URLS = target;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MONITOR_ALLOWED_URLS;
+    else process.env.MONITOR_ALLOWED_URLS = previous;
+  });
+  t.mock.method(Resolver.prototype, 'resolve4', async () => ['8.8.8.8']);
+  let requestOptions;
+  const timeoutSignal = new AbortController().signal;
+  let timeoutMs;
+  t.mock.method(AbortSignal, 'timeout', milliseconds => {
+    timeoutMs = milliseconds;
+    return timeoutSignal;
+  });
+  t.mock.method(https, 'request', (_url, options, callback) => {
+    requestOptions = options;
+    callback({ statusCode: 200, destroy() {} });
+    return { on() { return this; }, end() {} };
+  });
+
+  const result = await checkHealth({ target });
+  let pinned;
+  requestOptions.lookup('monitor.example', {}, (_error, address, family) => {
+    pinned = { address, family };
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(pinned, { address: '8.8.8.8', family: 4 });
+  assert.equal(timeoutMs, 5000);
+  assert.equal(requestOptions.signal, timeoutSignal);
 });
