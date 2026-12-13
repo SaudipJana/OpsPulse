@@ -18,7 +18,8 @@ export default function OverviewPage({session,onLogout,analyticsOnly=false}) {
   const down=live.filter(m=>m.status==='down').length;
   const up=live.filter(m=>m.status==='up').length;
   const degraded=live.filter(m=>m.status==='degraded').length;
-  const pending=live.length-up-down-degraded;
+  const restricted=live.filter(m=>m.status==='restricted').length;
+  const pending=live.length-up-down-degraded-restricted;
   const stats=[[Activity,'Active incidents',active.length],[AlertTriangle,'Critical incidents',active.filter(i=>i.severity==='critical').length],[Clock,'Active SLA breaches',active.filter(i=>i.breached).length],[CheckCircle2,'Resolved / closed',items.length-active.length]];
   return <section className="page">
     <header><div><span className="eyebrow">WORKSPACE / {analyticsOnly?'INSIGHTS':'OVERVIEW'}</span><h1>{analyticsOnly?'Incident analytics':'Operations overview'}</h1><p>{analyticsOnly?'Understand incident severity and resolution performance.':'Monitor service availability and incident response at a glance.'}</p></div><button className="secondary" onClick={refresh}><RefreshCw size={16}/> Refresh</button></header>
@@ -29,8 +30,8 @@ export default function OverviewPage({session,onLogout,analyticsOnly=false}) {
     {!analyticsOnly&&<div className="overview-grid">
       <article className="panel overview-panel"><div className="history-heading"><h2><Globe2 size={18}/> Service health</h2><a className="text-link" href="#service-monitors">Manage <ArrowRight size={14}/></a></div>
         <p>Live, unpaused monitors only</p><div className="health-total"><strong>{live.length}</strong><span>active monitors</span></div>
-        <div className="health-track" role="img" aria-label={up+' up, '+degraded+' degraded, '+down+' down, '+pending+' pending'}>{[[up,'healthy'],[degraded,'warning'],[down,'unhealthy'],[pending,'unknown']].map(([count,kind])=>count>0&&<span key={kind} className={kind} style={{flex:count}}/>)}</div>
-        <div className="health-legend">{[[up,'Up','healthy'],[degraded,'Degraded','warning'],[down,'Down','unhealthy'],[pending,'Pending','unknown']].map(([count,label,kind])=><span key={label}><i className={kind}/>{label} <b>{count}</b></span>)}</div>
+        <div className="health-track" role="img" aria-label={up+' up, '+degraded+' degraded, '+down+' down, '+restricted+' restricted, '+pending+' pending'}>{[[up,'healthy'],[degraded,'warning'],[down,'unhealthy'],[restricted,'restricted-health'],[pending,'unknown']].map(([count,kind])=>count>0&&<span key={kind} className={kind} style={{flex:count}}/>)}</div>
+        <div className="health-legend">{[[up,'Up','healthy'],[degraded,'Degraded','warning'],[down,'Down','unhealthy'],[restricted,'Restricted','restricted-health'],[pending,'Pending','unknown']].map(([count,label,kind])=><span key={label}><i className={kind}/>{label} <b>{count}</b></span>)}</div>
         {live.length===0&&<p>No active live monitors yet. Add a website to start.</p>}
       </article>
       <article className="panel overview-panel"><div className="history-heading"><h2><Activity size={18}/> Recent incidents</h2><a className="text-link" href="#incidents">View all <ArrowRight size={14}/></a></div>
