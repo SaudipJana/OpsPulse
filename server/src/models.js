@@ -19,6 +19,7 @@ const incidentSchema = new Schema({
   severity: { type: String, enum: ['critical', 'high', 'medium', 'low'], required: true },
   status: { type: String, enum: ['open', 'investigating', 'resolved', 'closed'], default: 'open' },
   dueAt: { type: Date, required: true },
+  escalatedAt: { type: Date, default: null },
   resolvedAt: { type: Date, default: null },
   resolution: { type: String, default: '', maxlength: 2000 },
   monitorId: { type: Schema.Types.ObjectId, ref: 'Monitor' },
@@ -26,6 +27,7 @@ const incidentSchema = new Schema({
   activity: [activitySchema]
 }, { timestamps: true });
 incidentSchema.index({ owner: 1, createdAt: -1 });
+incidentSchema.index({ status: 1, dueAt: 1, escalatedAt: 1 });
 incidentSchema.index({ monitorId: 1, outageKey: 1 }, { unique: true,
   partialFilterExpression: { monitorId: { $exists: true }, outageKey: { $exists: true } } });
 

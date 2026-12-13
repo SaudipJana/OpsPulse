@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import app from '../src/app.js';
 import { User, Incident, Monitor } from '../src/models.js';
+import { escalateOverdueIncidents } from '../src/monitoring/service.js';
 
 test('authenticated incident and monitor workflow, isolation and outage recovery', {skip: !process.env.TEST_MONGODB_URI}, async () => {
   process.env.JWT_SECRET = 'integration-test-only-secret-not-for-production';
@@ -26,10 +27,28 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal(login.status,200);
     assert.equal((await req('/auth/me','GET',undefined,login.body.token)).body.email,'a@example.com');
     assert.equal((await req('/auth/me')).status,401);
+    assert.equal((await req('/auth/me','GET',undefined,'malformed.token.value')).status,401);
     assert.equal((await req('/auth/login','POST',{email:'a@example.com',password:'incorrect'})).status,401);
     assert.equal((await req('/incidents','POST',{title:'x'},token)).status,400);
     const manual=await req('/incidents','POST',{title:'Checkout issue',description:'Checkout failed',service:'Checkout',severity:'high'},token);
     assert.equal(manual.status,201);
+    const now = new Date();
+    const owner = await User.findOne({ email: 'a@example.com' }).select('_id').lean();
+    const overdue = await Incident.create([
+      { owner: owner._id, title: 'Overdue open', description: 'SLA passed', service: 'Checkout',
+        severity: 'high', status: 'open', dueAt: new Date(now.getTime() - 60000), activity: [] },
+      { owner: owner._id, title: 'Overdue resolved', description: 'Already resolved', service: 'Checkout',
+        severity: 'high', status: 'resolved', dueAt: new Date(now.getTime() - 60000), resolvedAt: now, activity: [] }
+    ]);
+    assert.equal(await escalateOverdueIncidents(now), 1);
+    assert.equal(await escalateOverdueIncidents(new Date(now.getTime() + 1000)), 0);
+    const escalated = await Incident.findById(overdue[0]._id).lean();
+    const notEscalated = await Incident.findById(overdue[1]._id).lean();
+    assert.equal(escalated.escalatedAt.toISOString(), now.toISOString());
+    assert.deepEqual(escalated.activity, [{
+      message: 'Incident automatically escalated after exceeding SLA deadline', at: now
+    }]);
+    assert.equal(notEscalated.escalatedAt, null);
     const incidentPath='/incidents/'+manual.body._id+'/status';
     assert.equal((await req(incidentPath,'PATCH',{status:'investigating'},other)).status,404);
     assert.equal((await req(incidentPath,'PATCH',{status:'closed'},token)).status,409);
@@ -41,6 +60,7 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     const id=created.body._id, path='/monitors/'+id;
     assert.equal((await req(path+'/check','POST',undefined,other)).status,404);
     assert.equal((await req(path,'PATCH',{paused:true},other)).status,404);
+    assert.equal((await req(path+'/demo','PATCH',{healthy:false},other)).status,404);
     assert.equal((await req(path,'PATCH',{target:'http://127.0.0.1'},token)).status,400);
     const paused=await req(path,'PATCH',{name:'Renamed demo',paused:true},token);
     assert.equal(paused.status,200);
@@ -66,7 +86,18 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
     assert.equal((await check()).status,'up');
     incidents=await req('/incidents','GET',undefined,token);
-    assert.equal(incidents.body.find(i=>i.monitorId===id).status,'resolved');
+    const firstOutage=incidents.body.find(i=>i.monitorId===id);
+    assert.equal(firstOutage.status,'resolved');
+    assert.equal((await req(path+'/demo','PATCH',{healthy:false},token)).status,200);
+    assert.equal((await check()).status,'degraded');
+    assert.equal((await check()).status,'down');
+    incidents=await req('/incidents','GET',undefined,token);
+    const outages=incidents.body.filter(i=>i.monitorId===id);
+    assert.equal(outages.length,2);
+    assert.equal(outages.find(i=>i._id===firstOutage._id).status,'resolved');
+    const secondOutage=outages.find(i=>i._id!==firstOutage._id);
+    assert.equal(secondOutage.status,'open');
+    assert.notEqual(secondOutage.outageKey,firstOutage.outageKey);
     assert.equal((await req('/monitors','GET',undefined,other)).body.length,0);
     const edited=await req(path,'PATCH',{target:'https://example.com/'},token);
     assert.equal(edited.status,200);

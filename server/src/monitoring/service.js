@@ -8,6 +8,15 @@ export function presentMonitor(monitor) {
   return { ...data, ...summarize(data.history) };
 }
 
+export async function escalateOverdueIncidents(now = new Date()) {
+  const result = await Incident.updateMany(
+    { status: { $in: ['open', 'investigating'] }, dueAt: { $lt: now }, escalatedAt: null },
+    { $set: { escalatedAt: now },
+      $push: { activity: { message: 'Incident automatically escalated after exceeding SLA deadline', at: now } } }
+  );
+  return result.modifiedCount;
+}
+
 export async function runCheck(id, owner) {
   const key = String(id);
   if (inFlight.has(key)) return null;
@@ -93,6 +102,11 @@ export function startScheduler() {
     if (running || stopped) return;
     running = true;
     try {
+      try {
+        await escalateOverdueIncidents();
+      } catch (err) {
+        console.error('Incident escalation failed:', err.message);
+      }
       const due = await Monitor.find({ paused: { $ne: true }, $or: [{ lastCheckedAt: null },
         { lastCheckedAt: { $lte: new Date(Date.now() - 60000) } }] })
         .sort({ lastCheckedAt: 1 }).limit(30).select('_id').lean();
