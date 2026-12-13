@@ -40,6 +40,7 @@ const monitorSchema = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   name: { type: String, required: true, maxlength: 100 },
   target: { type: String, required: true },
+  paused: { type: Boolean, default: false },
   demoHealthy: { type: Boolean, default: true },
   status: { type: String, enum: ['pending','up','degraded','down'], default: 'pending' },
   failures: { type: Number, default: 0 },
