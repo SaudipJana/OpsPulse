@@ -15,6 +15,7 @@ export async function runCheck(id, owner) {
   try {
     const monitor = await Monitor.findOne({ _id: id, ...(owner ? { owner } : {}) });
     if (!monitor) return null;
+    if (monitor.paused) return presentMonitor(monitor);
     if (monitor.lastCheckedAt && Date.now() - monitor.lastCheckedAt.getTime() < 5000) return presentMonitor(monitor);
     const sample = await checkHealth(monitor);
     const now = new Date();
@@ -49,6 +50,24 @@ export async function runCheck(id, owner) {
   } finally { inFlight.delete(key); }
 }
 
+export async function updateMonitor(id, owner, changes) {
+  const key = String(id);
+  if (inFlight.has(key)) return { busy:true };
+  inFlight.add(key);
+  try {
+    const monitor = await Monitor.findOne({ _id:id, owner });
+    if (!monitor) return { missing:true };
+    if (changes.name !== undefined) monitor.name = changes.name;
+    if (changes.paused !== undefined && changes.paused !== Boolean(monitor.paused)) {
+      monitor.paused = changes.paused;
+      // Resume is immediately due; keep the last outage identity and historical samples.
+      if (!monitor.paused) monitor.lastCheckedAt = null;
+    }
+    await monitor.save();
+    return { monitor:presentMonitor(monitor) };
+  } finally { inFlight.delete(key); }
+}
+
 export async function removeMonitor(id, owner) {
   const key = String(id);
   if (inFlight.has(key)) return 'busy';
@@ -65,7 +84,7 @@ export function startScheduler() {
     if (running || stopped) return;
     running = true;
     try {
-      const due = await Monitor.find({ $or: [{ lastCheckedAt: null },
+      const due = await Monitor.find({ paused: { $ne:true }, $or: [{ lastCheckedAt: null },
         { lastCheckedAt: { $lte: new Date(Date.now() - 60000) } }] })
         .sort({ lastCheckedAt: 1 }).limit(30).select('_id').lean();
       for (let i = 0; i < due.length && !stopped; i += 5) {
