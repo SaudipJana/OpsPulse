@@ -16,10 +16,12 @@ Instead of repeatedly checking websites manually or tracking incidents in spread
 
 ## Features
 
+**Signature feature: [Incident Black Box](#incident-black-box)** — replay the captured evidence behind an outage and download a deterministic postmortem.
+
 | Workspace | Capabilities |
 | --- | --- |
 | Overview | Active and critical incidents, active SLA breaches, resolved incidents, live service health and recent incidents |
-| Incidents | Report, search, filter, investigate, resolve, close and reopen incidents; view activity timelines and resolution notes |
+| Incidents | Report, search, filter, investigate, resolve, close and reopen incidents; view activity timelines, resolution notes and captured incident evidence |
 | Service monitors | Enter a public HTTPS URL, schedule checks, check manually, edit, pause, resume or remove monitors; separate live and demo views |
 | Analytics | Severity distribution, mean time to resolve (MTTR), and percentage resolved within SLA |
 | Authentication | Registration, sign-in, bcrypt password hashing, JWT authentication and account-scoped data |
@@ -32,6 +34,19 @@ Instead of repeatedly checking websites manually or tracking incidents in spread
 - Up to three HTTPS redirects, with independent target validation and DNS pinning for every hop.
 - Inconclusive access restrictions are distinguished from confirmed failures.
 - Deterministic demo mode simulates outages and recovery without contacting external services.
+
+### Incident Black Box
+
+When a new automated outage incident is created, OpsPulse copies up to 10 pre-outage checks and the available outage samples into a private incident evidence record. Subsequent checks are appended until a successful check is observed.
+
+- Open an automated incident and select **Open Incident Black Box**.
+- Inspect the first observed failure, detection delay, observed failure-to-recovery interval, confirmed failure count and peak captured duration.
+- Replay retained health checks and incident activity using a timeline slider. Live checks include a measured-duration graph; simulated checks never claim real latency.
+- Download an evidence-based Markdown postmortem with recorded findings, suggested investigation steps, resolution notes and limitations.
+- Evidence survives monitor history rollover, endpoint changes and monitor deletion. The latest 120 outage samples are retained, with cumulative captured counts and peak duration; omitted samples and detected gaps are disclosed.
+- Recovery is based on an actual successful check, not merely a manual incident status change. Findings are deterministic and do not claim to identify the underlying root cause.
+
+Evidence capture applies to newly generated automated incidents; older incidents and manual reports are not retroactively assigned fabricated samples. No external AI service is required.
 
 ### Incident lifecycle and SLA
 
@@ -208,7 +223,8 @@ Create an account to begin. The Vite development proxy forwards API requests to 
 5. Select **Simulate failure**, then perform two checks at least five seconds apart (or let the scheduler run).
 6. Open **Incidents** and inspect the automatically created incident, SLA deadline and activity timeline. Further failed checks should not create duplicates.
 7. Return to the monitor, choose **Simulate recovery**, and check again after the cooldown. The linked active incident should resolve.
-8. Open **Analytics** to inspect incident severity and resolution metrics.
+8. Open the recovered incident, select **Open Incident Black Box**, replay the evidence and download the postmortem.
+9. Open **Analytics** to inspect incident severity and resolution metrics.
 
 ### Check a live endpoint
 
@@ -242,6 +258,7 @@ All incident and monitor endpoints require a JWT bearer token. Authentication en
 | GET | /api/incidents | List owned incidents |
 | POST | /api/incidents | Create incident |
 | PATCH | /api/incidents/:id/status | Update incident status |
+| GET | /api/incidents/:id/black-box | Retrieve an owned incident's evidence and postmortem |
 | GET | /api/monitors | List owned monitors and statistics |
 | POST | /api/monitors | Create live or demo monitor |
 | PATCH | /api/monitors/:id | Edit name, target or paused state |
@@ -295,7 +312,7 @@ The VS Code Code0 extension was used during development for five recorded activi
 
 The initial Code0 CI run identified a regression test that incorrectly expected target editing to succeed during an active second outage. The test sequence was corrected with ChatGPT assistance while retaining the production conflict protection. See [PR #7](https://github.com/SaudipJana/OpsPulse/pull/7).
 
-ChatGPT also assisted with initial scaffolding, monitoring, analytics, later frontend refinements, tests and documentation. The [development log](docs/development-log.md) records the evidence and distinguishes tool-assisted changes, automated checks and independent candidate verification. Personal verification notes should reflect actual review and observed results.
+ChatGPT also assisted with initial scaffolding, monitoring, analytics, later frontend refinements, Incident Black Box implementation, tests and documentation. The [development log](docs/development-log.md) records the evidence and distinguishes tool-assisted changes, automated checks and independent candidate verification. Personal verification notes should reflect actual review and observed results.
 
 ## Security and limitations
 
