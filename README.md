@@ -10,6 +10,8 @@ OpsPulse is a MERN application for reporting technical incidents, tracking SLA d
 - Open one automated incident after two consecutive failed checks; resolve it on recovery.
 - Deterministic demo mode for simulating failures/recovery without network requests.
 - Dashboard with recent check success rates, latency trend, incident counts and SLA breaches.
+- Rename, pause, resume and remove monitors; paused monitors do not run health checks.
+- Incident severity distribution, active overdue incidents and mean time to resolve (MTTR).
 - Account-scoped API authorization, request validation, error handling, rate limiting, and server-controlled endpoint allowlist.
 
 ## Technology
@@ -30,7 +32,9 @@ flowchart LR
 
 ```text
 client/src/           React dashboard, monitor panel, API wrapper
-server/src/           Express, models, validation, startup
+server/src/           Express composition, models, validation, startup
+server/src/routes/    Authentication and incident routes
+server/src/middleware/ Shared authentication, validation and errors
 server/src/monitoring/ Health check logic, scheduler, monitor routes
 server/test/          Unit and database integration tests
 docs/                 Setup, test checklist and AI development log
@@ -79,7 +83,7 @@ npm test
 Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integration tests (creates and drops a uniquely named test database). Otherwise integration tests skip. Run `npm run build` from client. GitHub Actions is configured for both checks using a separate MongoDB service. See [test checklist](docs/test-checklist.md) for manual verification. A workflow configuration is not proof that checks passed.
 
 ## Security and limitations
-Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Metrics are sample-based, not time-weighted uptime. Do not use this as a production paging system.
+Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Metrics are sample-based, not time-weighted uptime. Incident analytics include demo incidents and use up to 200 recent records. MTTR measures creation to latest resolution. Monitor targets are immutable; remove and recreate to change a URL. Pausing preserves history and existing incident state. Do not use this as a production paging system.
 
 ## AI development experience
 ChatGPT assisted with the initial scaffold and monitoring implementation. Code0 activity must be personally performed and accurately documented by the candidate. See [development log](docs/development-log.md) for the proposed tasks and recording template. No Code0 activity is claimed as completed.
