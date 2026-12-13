@@ -1,0 +1,19 @@
+# Submission verification
+
+Record actual results, dates, and screenshots. Do not claim a test passed before running it.
+
+- Backend: `cd server && npm install && npm test`. The database integration test is skipped unless TEST_MONGODB_URI is set to a disposable test MongoDB instance; it creates and drops an isolated database.
+- Frontend: `cd client && npm install && npm run build`.
+- Register and log in; reject invalid credentials.
+- Report a manual incident and verify status transitions and SLA.
+- Add a demo monitor. Check once, simulate failure, run two checks (at least five seconds apart), then verify exactly one automated incident.
+- Run another failing check and verify no duplicate incident.
+- Simulate recovery, run a check after cooldown and verify the incident is resolved.
+- Add a real approved endpoint, verify HTTP status and latency (depends on external network).
+- Verify a second account cannot read or modify the first account's data.
+- Check the mobile layout and refresh behavior.
+- Capture actual dashboard and monitor screenshots without secrets; add links to README.
+- Complete 3–5 actual Code0 tasks and document them in development-log.md.
+
+## Known limitations
+Single Node process scheduler, approximate 60-second cadence, no distributed lock, 100 checks per monitor, 200 most recent incidents, user-local data rather than shared teams. Success rate is a sample ratio, not a time-weighted SLA. Demo samples have no real latency. No guaranteed external availability or production deployment.
