@@ -52,37 +52,64 @@ export async function checkHealth(monitor) {
       durationMs: null, reason: monitor.demoHealthy ? 'Simulated success' : 'Simulated failure' };
   }
   const started = performance.now();
-  const result = (ok, statusCode, reason) => ({
-    ok, statusCode, reason, durationMs: Math.round(performance.now() - started)
+  const result = (ok, statusCode, reason, extra = {}) => ({
+    ok, statusCode, reason, durationMs: Math.round(performance.now() - started), ...extra
   });
+  const seen = new Set();
+  let redirects = 0;
   try {
     let target;
     try { target = normalizeTarget(monitor.target); }
     catch (error) { return result(false, null, error.message); }
-    const url = new URL(target);
-    const resolver = new Resolver({ timeout: 2000, tries: 1 });
-    const addresses = isIPv4(url.hostname) ? [url.hostname] : await resolver.resolve4(url.hostname);
-    if (!addresses.length || addresses.some(ip => !isPublicIPv4(ip))) {
-      return result(false, null, 'Endpoint resolves to a prohibited address');
+    while (true) {
+      if (performance.now() - started >= 15000) return result(false, null, 'Overall check timed out');
+      if (seen.has(target)) return result(false, null, 'Redirect loop detected');
+      seen.add(target);
+      const url = new URL(target);
+      const resolver = new Resolver({ timeout: 2000, tries: 1 });
+      const addresses = await resolver.resolve4(url.hostname);
+      if (!addresses.length || addresses.some(ip => !isPublicIPv4(ip))) {
+        return result(false, null, 'Endpoint resolves to a prohibited address');
+      }
+      const remaining = Math.floor(15000 - (performance.now() - started));
+      if (remaining <= 0) return result(false, null, 'Overall check timed out');
+      // Validate and pin DNS independently for every hop. Never forward credentials or read bodies.
+      const response = await new Promise((resolve, reject) => {
+        const req = https.request(url, {
+          method: 'GET', family: 4, agent: false, signal: AbortSignal.timeout(Math.min(5000, remaining)),
+          lookup: (_hostname, options, callback) => options.all
+            ? callback(null, [{ address: addresses[0], family: 4 }])
+            : callback(null, addresses[0], 4)
+        }, res => { resolve({ status:res.statusCode, location:res.headers?.location }); res.destroy(); });
+        req.on('error', reject);
+        req.end();
+      });
+      const {status,location}=response;
+      if ([301,302,303,307,308].includes(status) && location) {
+        if (redirects >= 3) return result(false,status,'Redirect limit exceeded');
+        try {
+          target = normalizeTarget(new URL(location,url).href);
+          if(target==='demo') throw new Error('Invalid redirect');
+        } catch {
+          return result(false,status,'Redirect blocked by URL security policy',{inconclusive:true});
+        }
+        redirects++;
+        continue;
+      }
+      const suffix=redirects?' after '+redirects+' redirect(s)':'';
+      if ([401,403,407,429,451].includes(status)) {
+        return result(false,status,'HTTP '+status+': access restricted or rate limited'+suffix,{inconclusive:true});
+      }
+      return result(status >= 200 && status < 300,status,'HTTP '+status+suffix+(status===404?': endpoint not found':''));
     }
-    // Pin the approved DNS result to this connection. Do not follow redirects or read response bodies.
-    const status = await new Promise((resolve, reject) => {
-      const req = https.request(url, {
-        method: 'GET', family: 4, agent: false, signal: AbortSignal.timeout(5000),
-        lookup: (_hostname, options, callback) => options.all
-          ? callback(null, [{ address: addresses[0], family: 4 }])
-          : callback(null, addresses[0], 4)
-      }, res => { resolve(res.statusCode); res.destroy(); });
-      req.on('error', reject);
-      req.end();
-    });
-    return result(status >= 200 && status < 300, status, 'HTTP ' + status);
   } catch (error) {
     return result(false, null, ['ENOTFOUND','ENODATA'].includes(error.code) ? 'DNS lookup failed: host not found or no IPv4 address' : error.name === 'AbortError' || error.code === 'ETIMEOUT' ? 'Request timed out' : 'Network or TLS error');
   }
 }
 
 export function nextHealthState(previous, sample, now) {
+  // An access restriction is not proof of an outage or recovery. Preserve existing evidence.
+  if (sample.inconclusive) return { failures: previous.failures, failureSince: previous.failureSince, status:'restricted', outageKey:null };
   const failures = sample.ok ? 0 : previous.failures + 1;
   const failureSince = sample.ok ? null : previous.failureSince || now;
   return { failures, failureSince, status: sample.ok ? 'up' : failures >= 2 ? 'down' : 'degraded',
@@ -90,8 +117,9 @@ export function nextHealthState(previous, sample, now) {
 }
 
 export function summarize(history) {
-  const successes = history.filter(x => x.ok).length;
+  const confirmed = history.filter(x => !x.inconclusive);
+  const successes = confirmed.filter(x => x.ok).length;
   const measured = history.filter(x => Number.isFinite(x.durationMs));
-  return { samples: history.length, successRate: history.length ? 100 * successes / history.length : null,
+  return { samples: history.length, successRate: confirmed.length ? 100 * successes / confirmed.length : null,
     averageMs: measured.length ? Math.round(measured.reduce((s,x) => s+x.durationMs,0) / measured.length) : null };
 }

@@ -34,6 +34,7 @@ incidentSchema.index({ monitorId: 1, outageKey: 1 }, { unique: true,
 const checkSchema = new Schema({
   ok: { type: Boolean, required: true },
   statusCode: { type: Number, default: null },
+  inconclusive: { type: Boolean, default: false },
   durationMs: { type: Number, default: null },
   reason: String,
   at: { type: Date, required: true }
@@ -44,7 +45,7 @@ const monitorSchema = new Schema({
   target: { type: String, required: true },
   paused: { type: Boolean, default: false },
   demoHealthy: { type: Boolean, default: true },
-  status: { type: String, enum: ['pending','up','degraded','down'], default: 'pending' },
+  status: { type: String, enum: ['pending','up','degraded','down','restricted'], default: 'pending' },
   failures: { type: Number, default: 0 },
   failureSince: { type: Date, default: null },
   lastCheckedAt: { type: Date, default: null, index: true },
