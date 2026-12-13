@@ -14,7 +14,7 @@ async function start() {
   await mongoose.connect(process.env.MONGODB_URI);
   await Promise.all([User.init(), Incident.init(), Monitor.init()]);
   const stopScheduler = startScheduler();
-  const server = app.listen(process.env.PORT || 5000, () => console.log('OpsPulse API ready'));
+  const server = app.listen(process.env.PORT || 5000, () => console.log('OpsPulse API ready — MongoDB database:', mongoose.connection.name));
   const stop = () => { stopScheduler(); server.close(async () => { await mongoose.disconnect(); process.exit(0); }); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
