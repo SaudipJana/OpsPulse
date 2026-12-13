@@ -1,18 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock, Globe2, ArrowRight, RefreshCw } from 'lucide-react';
-import { api } from './api.js';
+import {usePolling} from './hooks/usePolling.js';
+import {useRequest} from './hooks/useRequest.js';
+import {Skeleton} from './components/Feedback.jsx';
 import IncidentAnalytics from './IncidentAnalytics.jsx';
 
 export default function OverviewPage({session,onLogout,analyticsOnly=false}) {
-  const [items,setItems]=useState([]),[monitors,setMonitors]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
-  async function refresh(){
-    try {
-      const [incidents,services]=await Promise.all([api('/incidents',{token:session.token}),api('/monitors',{token:session.token})]);
-      setItems(incidents);setMonitors(services);setError('');
-    } catch(e){if(e.status===401)onLogout();else setError(e.message);}
-    finally{setLoading(false);}
-  }
-  useEffect(()=>{refresh();const timer=setInterval(refresh,10000);return()=>clearInterval(timer);},[]);
+  const request=useRequest(session,onLogout);
+  const {data:[items,monitors],loading,refreshing,error,refresh}=usePolling(signal=>Promise.all([request('/incidents',{signal}),analyticsOnly?Promise.resolve([]):request('/monitors',{signal})]),[[],[]]);
   const active=items.filter(i=>['open','investigating'].includes(i.status));
   const live=monitors.filter(m=>m.target!=='demo'&&!m.paused);
   const down=live.filter(m=>m.status==='down').length;
@@ -22,9 +17,9 @@ export default function OverviewPage({session,onLogout,analyticsOnly=false}) {
   const pending=live.length-up-down-degraded-restricted;
   const stats=[[Activity,'Active incidents',active.length],[AlertTriangle,'Critical incidents',active.filter(i=>i.severity==='critical').length],[Clock,'Active SLA breaches',active.filter(i=>i.breached).length],[CheckCircle2,'Resolved / closed',items.length-active.length]];
   return <section className="page">
-    <header><div><span className="eyebrow">WORKSPACE / {analyticsOnly?'INSIGHTS':'OVERVIEW'}</span><h1>{analyticsOnly?'Incident analytics':'Operations overview'}</h1><p>{analyticsOnly?'Understand incident severity and resolution performance.':'Monitor service availability and incident response at a glance.'}</p></div><button className="secondary" onClick={refresh}><RefreshCw size={16}/> Refresh</button></header>
-    {error&&<div className="error" role="alert">{error}<button className="secondary retry" onClick={refresh}>Retry</button></div>}
-    {loading?<div className="panel loading-state" role="status"><span className="spinner"/> Loading workspace…</div>:<>
+    <header><div><span className="eyebrow">WORKSPACE / {analyticsOnly?'INSIGHTS':'OVERVIEW'}</span><h1>{analyticsOnly?'Incident analytics':'Operations overview'}</h1><p>{analyticsOnly?'Understand incident severity and resolution performance.':'Monitor service availability and incident response at a glance.'}</p></div><button className="secondary" disabled={refreshing} onClick={()=>refresh({force:true})}><RefreshCw size={16} className={refreshing?"spin":""}/> Refresh</button></header>
+    {error&&<div className="error" role="alert">{error}<button className="secondary retry" onClick={()=>refresh({force:true})}>Retry</button></div>}
+    {loading?<Skeleton count={4}/>:error&&!items.length&&!monitors.length?<div className="panel empty-state"><p>Workspace data could not be loaded.</p></div>:<>
     <section className="metrics" aria-label="Incident summary">{stats.map(([Icon,label,value])=><div className="panel metric" key={label}><Icon size={20} aria-hidden="true"/><span>{label}</span><strong>{value}</strong></div>)}</section>
     <IncidentAnalytics items={items}/>
     {!analyticsOnly&&<div className="overview-grid">
