@@ -15,6 +15,7 @@ Record actual results, dates, and screenshots. Do not claim a test passed before
 - Change an endpoint with no active outage and confirm history resets. Verify active outages block endpoint changes.
 - Verify severity counts, MTTR and resolved-within-SLA against known incident records.
 - From client: npm test to verify analytics calculations.
+- Open a newly generated automated incident's Black Box; verify baseline, failed checks, replay, observed recovery and Markdown download. Check that evidence persists after monitor deletion and another account cannot access it.
 - Check the mobile layout and refresh behavior.
 - Capture actual dashboard and monitor screenshots without secrets; add links to README.
 - Complete 3–5 actual Code0 tasks and document them in development-log.md.
