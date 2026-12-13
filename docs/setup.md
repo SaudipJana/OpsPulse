@@ -43,16 +43,16 @@ PATCH /api/incidents/:id/status
 SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents retain the original deadline.
 
 ## Monitoring API (JWT required)
-- GET /api/monitors/targets — allowed target options
+- GET /api/monitors/targets — operator allowlist options (legacy endpoint; free-entry form does not use it)
 - GET /api/monitors — list account-owned monitors with statistics
-- POST /api/monitors — {name, target}; target is demo or an exact allowlisted HTTPS URL
+- POST /api/monitors — {name, target}; target is demo or a public HTTPS hostname/URL
 - POST /api/monitors/:id/check — run an immediate check (five-second cooldown; returns current state during cooldown)
 - PATCH /api/monitors/:id/demo — {healthy: true/false}; only for demo targets
 
 - PATCH /api/monitors/:id — update {name?, target?, paused?}; target changes reset checks and require no active linked incident
 - DELETE /api/monitors/:id — remove an owned monitor and check history; retains incidents
 
-For live monitoring, set e.g. MONITOR_ALLOWED_URLS=https://example.com/,https://www.google.com/ in server/.env, restart the backend, and select the actual URL in the form. Demo monitor names are labels only; demo checks do not contact websites.
+For live monitoring, type a public HTTPS hostname or URL directly into the form. For restricted deployments set MONITOR_RESTRICT_TARGETS=true and MONITOR_ALLOWED_URLS=https://example.com/,https://www.google.com/ in server/.env, then restart. Demo monitor names are labels only; demo checks do not contact websites.
 
 Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only. Paused monitors are excluded from scheduling and reject manual checks; they retain history and active incidents. Resume restarts normal scheduling.
 
