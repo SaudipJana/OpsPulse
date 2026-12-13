@@ -4,7 +4,7 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { Monitor } from '../models.js';
 import { allowedTargets } from './health.js';
-import { presentMonitor, runCheck } from './service.js';
+import { presentMonitor, runCheck, removeMonitor } from './service.js';
 
 const router = Router();
 const writeLimit = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: true, legacyHeaders: false,
@@ -37,5 +37,11 @@ router.patch('/:id/demo', writeLimit, async (req,res) => {
     { $set: { demoHealthy: parsed.data.healthy } }, { new: true });
   if (!monitor) return res.status(404).json({ message: 'Demo monitor not found' });
   res.json(presentMonitor(monitor));
+});
+router.delete('/:id', writeLimit, async (req,res) => {
+  const result = await removeMonitor(req.params.id, req.userId);
+  if (result === 'busy') return res.status(409).json({ message: 'A check is running; retry removal shortly' });
+  if (result === 'missing') return res.status(404).json({ message: 'Monitor not found' });
+  res.json({ removed: true });
 });
 export default router;
