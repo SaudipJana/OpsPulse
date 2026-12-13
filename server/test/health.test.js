@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { allowedTargets, isPublicIPv4, nextHealthState, summarize, checkHealth } from '../src/monitoring/health.js';
+
+test('allowlist rejects insecure URLs, credentials and nonstandard ports', () => {
+  for (const url of ['http://example.com','https://user:pass@example.com','https://example.com:444','https://example.com/#x']) {
+    assert.throws(() => allowedTargets(url));
+  }
+  assert.deepEqual(allowedTargets('https://example.com,https://example.com/'), ['https://example.com/']);
+});
+test('private and special-purpose IPs are rejected', () => {
+  for (const ip of ['127.0.0.1','10.0.0.1','169.254.169.254','192.168.1.1','172.16.1.1','100.64.0.1','198.18.0.1','::1','224.0.0.1','203.0.113.1']) assert.equal(isPublicIPv4(ip), false);
+  assert.equal(isPublicIPv4('8.8.8.8'), true);
+});
+test('two failures create a stable outage key and recovery clears it', () => {
+  const start = new Date('2026-12-13T00:00:00Z');
+  const first = nextHealthState({ failures: 0, failureSince: null }, { ok:false }, start);
+  assert.equal(first.status, 'degraded');
+  const second = nextHealthState(first, { ok:false }, new Date(start.getTime()+60000));
+  assert.equal(second.status, 'down');
+  assert.equal(second.outageKey, start.toISOString());
+  assert.equal(nextHealthState(second,{ok:false},new Date()).outageKey,second.outageKey);
+  assert.equal(nextHealthState(second,{ok:true},new Date()).outageKey,null);
+});
+test('sample statistics exclude simulated latency', () => {
+  assert.deepEqual(summarize([{ok:true,durationMs:100},{ok:false,durationMs:200},{ok:true,durationMs:null}]),
+    {samples:3,successRate:200/3,averageMs:150});
+  assert.equal(summarize([]).successRate,null);
+});
+test('demo results are explicitly simulated', async () => {
+  assert.deepEqual(await checkHealth({target:'demo',demoHealthy:false}),{ok:false,statusCode:503,durationMs:null,reason:'Simulated failure'});
+});
