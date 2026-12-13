@@ -22,6 +22,10 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     const b=await req('/auth/register','POST',{email:'b@example.com',password:'password123'});
     assert.equal(a.status,201);assert.equal(b.status,201);
     const token=a.body.token, other=b.body.token;
+    const login=await req('/auth/login','POST',{email:'A@EXAMPLE.COM',password:'password123'});
+    assert.equal(login.status,200);
+    assert.equal((await req('/auth/me','GET',undefined,login.body.token)).body.email,'a@example.com');
+    assert.equal((await req('/auth/me')).status,401);
     assert.equal((await req('/auth/login','POST',{email:'a@example.com',password:'incorrect'})).status,401);
     assert.equal((await req('/incidents','POST',{title:'x'},token)).status,400);
     const manual=await req('/incidents','POST',{title:'Checkout issue',description:'Checkout failed',service:'Checkout',severity:'high'},token);
