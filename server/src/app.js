@@ -47,6 +47,12 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
   res.json({ token: tokenFor(user), email: user.email });
 });
 
+app.get('/api/auth/me', authenticate, async (req,res) => {
+  const user = await User.findById(req.userId).select('email').lean();
+  if (!user) return fail(res, 401, 'Sign in to continue');
+  res.json({ email: user.email });
+});
+
 app.use('/api/monitors', authenticate, monitorRoutes);
 app.use('/api/incidents', authenticate);
 app.get('/api/incidents', async (req, res) => {

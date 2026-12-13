@@ -29,12 +29,13 @@ Manual checks: register, login, create an incident, investigate, resolve with no
 
 ## Architecture
 React UI → Vite proxy / Express JSON API → Mongoose → MongoDB.
-JWT bearer authentication is held in memory; reload requires sign-in. The backend scopes all incident queries to the authenticated user.
+JWT bearer authentication is kept in sessionStorage for the current browser tab, including reloads, until logout or token expiration (two hours). Closing the tab normally clears it. The backend scopes all incident queries to the authenticated user.
 
 ## API
 GET /api/health
 POST /api/auth/register
 POST /api/auth/login
+GET /api/auth/me — validate current session
 GET /api/incidents
 POST /api/incidents
 PATCH /api/incidents/:id/status
@@ -52,3 +53,5 @@ Scheduler scans every ten seconds and checks services due for a check (at least 
 
 ## Deployment guidance
 Run a single always-on backend process with MongoDB Atlas. Set CLIENT_ORIGIN to the exact frontend origin. Build the frontend with VITE_API_URL pointing to your backend's /api (e.g. https://your-api.example.com/api). Configure HTTPS, a secure JWT_SECRET, Atlas IP allowlist, and outbound network restrictions. Sleeping/free-tier instances cannot guarantee uninterrupted checks. No deployment is currently claimed.
+
+If an existing login fails, verify the database name printed at backend startup and look for the registered email in that database's users collection. Do not reset or delete existing data. The MongoDB database user's password is not an OpsPulse account password.
