@@ -24,7 +24,7 @@ npm run dev
 Open http://localhost:5173. The Vite development proxy routes /api to port 5000.
 
 ## Testing
-From server: npm test. From client: npm run build.
+From server: npm test. From client: npm test and npm run build.
 Manual checks: register, login, create an incident, investigate, resolve with notes, close, reopen, reject invalid status changes, and verify a second account cannot access the first account's incidents. Record actual results before submission.
 
 ## Architecture
@@ -49,11 +49,12 @@ SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents
 - POST /api/monitors/:id/check — run an immediate check (five-second cooldown; returns current state during cooldown)
 - PATCH /api/monitors/:id/demo — {healthy: true/false}; only for demo targets
 
+- PATCH /api/monitors/:id — update {name?, target?, paused?}; target changes reset checks and require no active linked incident
 - DELETE /api/monitors/:id — remove an owned monitor and check history; retains incidents
 
 For live monitoring, set e.g. MONITOR_ALLOWED_URLS=https://example.com/,https://www.google.com/ in server/.env, restart the backend, and select the actual URL in the form. Demo monitor names are labels only; demo checks do not contact websites.
 
-Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only.
+Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only. Paused monitors are excluded from scheduling and reject manual checks; they retain history and active incidents. Resume restarts normal scheduling.
 
 ## Deployment guidance
 Run a single always-on backend process with MongoDB Atlas. Set CLIENT_ORIGIN to the exact frontend origin. Build the frontend with VITE_API_URL pointing to your backend's /api (e.g. https://your-api.example.com/api). Configure HTTPS, a secure JWT_SECRET, Atlas IP allowlist, and outbound network restrictions. Sleeping/free-tier instances cannot guarantee uninterrupted checks. No deployment is currently claimed.

@@ -40,6 +40,14 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal(created.status,201);
     const id=created.body._id, path='/monitors/'+id;
     assert.equal((await req(path+'/check','POST',undefined,other)).status,404);
+    assert.equal((await req(path,'PATCH',{paused:true},other)).status,404);
+    assert.equal((await req(path,'PATCH',{target:'http://127.0.0.1'},token)).status,400);
+    const paused=await req(path,'PATCH',{name:'Renamed demo',paused:true},token);
+    assert.equal(paused.status,200);
+    assert.equal(paused.body.name,'Renamed demo');
+    assert.equal(paused.body.paused,true);
+    assert.equal((await req(path+'/check','POST',undefined,token)).status,409);
+    assert.equal((await req(path,'PATCH',{paused:false},token)).body.paused,false);
     assert.equal((await req(path+'/demo','PATCH',{healthy:false},token)).status,200);
     async function check(){
       // Bypass only the cooldown in the isolated test database, not in the public API.
@@ -53,12 +61,18 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     let incidents=await req('/incidents','GET',undefined,token);
     const automatic=incidents.body.filter(i=>i.monitorId===id);
     assert.equal(automatic.length,1);assert.equal(automatic[0].status,'open');
+    assert.equal((await req(path,'PATCH',{target:'https://example.com/'},token)).status,409);
     assert.equal((await req('/incidents','GET',undefined,other)).body.length,0);
     assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
     assert.equal((await check()).status,'up');
     incidents=await req('/incidents','GET',undefined,token);
     assert.equal(incidents.body.find(i=>i.monitorId===id).status,'resolved');
     assert.equal((await req('/monitors','GET',undefined,other)).body.length,0);
+    const edited=await req(path,'PATCH',{target:'https://example.com/'},token);
+    assert.equal(edited.status,200);
+    assert.equal(edited.body.status,'pending');
+    assert.equal(edited.body.history.length,0);
+    assert.equal(edited.body.target,'https://example.com/');
     assert.equal((await req(path,'DELETE',undefined,other)).status,404);
     assert.equal((await req(path,'DELETE',undefined,token)).status,200);
     assert.equal((await req('/monitors','GET',undefined,token)).body.length,0);
