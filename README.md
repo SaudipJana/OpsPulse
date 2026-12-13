@@ -1,93 +1,322 @@
 # OpsPulse
 
-OpsPulse is a MERN application for reporting technical incidents, tracking SLA deadlines, and detecting service outages through scheduled health checks. It is designed as a small operations workspace for developers.
+**Service monitoring and incident management, in one operations workspace.**
+
+[![CI](https://github.com/SaudipJana/OpsPulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SaudipJana/OpsPulse/actions/workflows/ci.yml)
+![MERN](https://img.shields.io/badge/Stack-MERN-3159cb)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933)
+![React](https://img.shields.io/badge/React-19-087ea4)
+![Code0](https://img.shields.io/badge/Code0-5%20recorded%20activities-3159cb)
+
+OpsPulse is a full-stack MERN application built for the **Frigga Cloud Labs Software Developer Intern technical assessment**. It helps developers monitor public HTTPS services, detect endpoint failures, manage incidents and track service-level agreement (SLA) deadlines.
+
+Instead of repeatedly checking websites manually or tracking incidents in spreadsheets, developers can manage service availability and incident resolution from a single workspace.
+
+[Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [Demonstration](#demonstration) · [Testing](#testing) · [Code0 experience](#code0-development-experience)
 
 ## Features
-- Register/sign in with JWT authentication; bcrypt password hashing.
-- Create manual incidents, search/filter, change status, record resolution and audit timeline.
-- Severity-based SLA deadlines (4/8/24/72 hours), with automatic escalation and a timestamped activity entry for overdue unresolved incidents.
-- Monitor user-entered public HTTPS services with a roughly one-minute background schedule, manual checks, status history and measured response time.
-- Open one automated incident after two confirmed failed checks; resolve it on a successful check. Restricted responses (401/403/407/429/451) do not count as failures or prove recovery.
-- Deterministic demo mode for simulating failures/recovery without network requests.
-- Separate Overview, Incidents, Service monitors and Analytics pages.
-- Dashboard with recent check success rates, latency trend, incident counts, severity breakdown, mean time to resolve (MTTR), and SLA compliance.
-- Edit, pause, resume and remove service monitors. Target changes reset check history and require any active linked incidents to be resolved first.
-- Account-scoped API authorization, request validation, error handling, rate limiting, and public-address DNS validation and optional server-controlled endpoint allowlist.
 
-## Technology
-MongoDB (Mongoose), Express, React (Vite), Node.js 20+, Zod, bcryptjs, JWT, Lucide React, CSS and Node's test runner.
+| Workspace | Capabilities |
+| --- | --- |
+| Overview | Active and critical incidents, active SLA breaches, resolved incidents, live service health and recent incidents |
+| Incidents | Report, search, filter, investigate, resolve, close and reopen incidents; view activity timelines and resolution notes |
+| Service monitors | Enter a public HTTPS URL, schedule checks, check manually, edit, pause, resume or remove monitors; separate live and demo views |
+| Analytics | Severity distribution, mean time to resolve (MTTR), and percentage resolved within SLA |
+| Authentication | Registration, sign-in, bcrypt password hashing, JWT authentication and account-scoped data |
+
+### Automated monitoring
+
+- Scheduled checks approximately every minute, with manual checks subject to a five-second cooldown.
+- Actual HTTP response codes, measured check duration, outcome history and response-time charts.
+- Automatic incident creation after two confirmed failed checks, with duplicate prevention and automatic resolution on a successful check.
+- Up to three HTTPS redirects, with independent target validation and DNS pinning for every hop.
+- Inconclusive access restrictions are distinguished from confirmed failures.
+- Deterministic demo mode simulates outages and recovery without contacting external services.
+
+### Incident lifecycle and SLA
+
+| Severity | SLA deadline |
+| --- | ---: |
+| Critical | 4 hours |
+| High | 8 hours |
+| Medium | 24 hours |
+| Low | 72 hours |
+
+Incidents progress through open, investigating, resolved and closed states according to validated transitions. Resolution notes are required for manual resolution. The scheduler automatically marks overdue unresolved incidents as escalated and records a timestamped activity event without repeatedly escalating the same incident. Reopened incidents retain their original SLA deadline.
+
+### User experience
+
+The interface uses separate navigable pages, responsive dashboard cards, keyboard-accessible native dialogs, confirmation prompts, toast notifications, skeleton loading states and subtle transitions. A reusable polling hook avoids overlapping background reads, cancels stale requests on navigation and retains visible data during refreshes. A page-level error boundary provides recovery from rendering errors.
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, Vite 6, Lucide React, CSS |
+| Backend | Node.js 20+, Express 5 |
+| Database | MongoDB, Mongoose 8 |
+| Security and validation | JWT, bcryptjs, Zod, Helmet, express-rate-limit |
+| Testing | Node.js test runner, isolated MongoDB integration tests |
+| Automation | GitHub Actions |
+| AI-assisted development | Code0 VS Code extension, ChatGPT |
 
 ## Architecture
+
 ```mermaid
 flowchart LR
-  UI[React dashboard] --> API[Express API]
-  API --> DB[(MongoDB)]
-  Scheduler[Node scheduler] --> Monitor[Health check service]
-  API --> Monitor
-  Monitor --> Endpoint[Public HTTPS endpoint or demo]
-  Monitor --> DB
-  Monitor --> Incident[Incident lifecycle]
-  Incident --> DB
+    UI["React workspace"] -->|"JSON API / JWT"| API["Express routes"]
+    API --> CTRL["Controllers and middleware"]
+    CTRL --> DB[("MongoDB")]
+    API --> MON["Monitoring service"]
+    JOB["Node scheduler"] --> MON
+    MON --> CHECK["HTTPS check / demo"]
+    CHECK --> MON
+    MON --> DB
+    MON --> INCIDENT["Outage lifecycle"]
+    JOB --> SLA["SLA escalation"]
+    INCIDENT --> DB
+    SLA --> DB
 ```
+
+The browser communicates with an Express JSON API. Authentication and incident handlers are separated into controllers, with reusable middleware for JWT validation and HTTP errors. MongoDB stores users, incidents and monitors. A single backend scheduler performs health checks and SLA escalation independently of the browser.
+
+### Repository structure
 
 ```text
-client/src/           React dashboard, monitor panel, API wrapper
-server/src/           Express composition, models, validation, startup
-server/src/routes/    Authentication and incident endpoints
-server/src/controllers/ Authentication and incident handlers
-server/src/middleware/ JWT verification, validation and HTTP errors
-server/src/monitoring/ Health check logic, scheduler, monitor routes
-server/test/          Unit and database integration tests
-docs/                 Setup, test checklist and AI development log
+OpsPulse/
+├── client/
+│   └── src/
+│       ├── components/           # Monitor cards, charts, dialogs and feedback
+│       ├── hooks/                # Shared API requests and polling
+│       ├── Workspace.jsx         # Sidebar and page navigation
+│       ├── OverviewPage.jsx
+│       ├── IncidentsPage.jsx
+│       ├── MonitorPanel.jsx
+│       ├── IncidentAnalytics.jsx
+│       ├── api.js
+│       ├── session.js
+│       ├── main.jsx
+│       └── styles.css
+├── server/
+│   ├── src/
+│   │   ├── controllers/          # Authentication and incident handlers
+│   │   ├── routes/               # Express API routes
+│   │   ├── middleware/           # Authentication, validation and errors
+│   │   ├── monitoring/           # Health checks, scheduler and monitor API
+│   │   ├── models.js
+│   │   ├── domain.js
+│   │   ├── app.js
+│   │   └── index.js
+│   ├── test/
+│   └── .env.example
+├── .code0/tasks/                 # Recorded Code0 development activities
+├── .github/workflows/ci.yml
+├── docs/
+└── README.md
 ```
 
-## Run locally
-Requirements: Node.js 20+ (22 recommended), npm, MongoDB Atlas or a local MongoDB instance.
+## Quick start
+
+### Prerequisites
+
+- Node.js 20 or newer (Node.js 22 recommended; used in CI)
+- npm and Git
+- MongoDB Atlas or a running local MongoDB instance
+
+### 1. Clone and install
 
 ```bash
 git clone https://github.com/SaudipJana/OpsPulse.git
-cd OpsPulse/server
-npm install
+cd OpsPulse
+npm install --prefix server
+npm install --prefix client
 ```
 
-Copy `.env.example` to `.env`, configure MONGODB_URI, and generate a random JWT secret:
+### 2. Configure the backend
+
+Copy `server/.env.example` to `server/.env`.
+
+PowerShell:
+
+```powershell
+Copy-Item server/.env.example server/.env
+```
+
+macOS/Linux:
+
+```bash
+cp server/.env.example server/.env
+```
+
+Generate a unique JWT secret:
+
 ```bash
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
-Set JWT_SECRET to the output. Never commit .env. Keep the same database name in MONGODB_URI across restarts; omitting the name may select a different database. Check the startup log for the selected database. By default, users enter public HTTPS URLs directly. For a restricted deployment set MONITOR_RESTRICT_TARGETS=true and MONITOR_ALLOWED_URLS to a comma-separated list of approved exact URLs. Start backend:
-```bash
-npm run dev
+
+Edit the new `server/.env` file:
+
+```dotenv
+PORT=5000
+MONGODB_URI=mongodb://127.0.0.1:27017/opspulse
+JWT_SECRET=replace-with-your-generated-secret
+CLIENT_ORIGIN=http://localhost:5173
+MONITOR_RESTRICT_TARGETS=false
+MONITOR_ALLOWED_URLS=https://example.com/
 ```
-In another terminal from the repository root:
+
+| Variable | Purpose |
+| --- | --- |
+| MONGODB_URI | Local or Atlas MongoDB connection string; include a database name |
+| JWT_SECRET | Unique random secret, at least 32 characters |
+| PORT | Backend port (5000 by default) |
+| CLIENT_ORIGIN | Allowed frontend origin |
+| MONITOR_RESTRICT_TARGETS | Set to true to enforce the exact URL allowlist |
+| MONITOR_ALLOWED_URLS | Comma-separated approved HTTPS URLs for restricted mode |
+
+For Atlas, use your own database credentials and authorize your development machine's IP address. Never commit `.env`, database credentials or secret-bearing endpoint URLs. Keep the same database name when restarting the backend.
+
+### 3. Start the application
+
+From the repository root, open two terminals:
+
+**Terminal 1 — backend**
+
 ```bash
-cd client
-npm install
-npm run dev
+npm run dev --prefix server
 ```
-Visit http://localhost:5173. Backend health endpoint: http://localhost:5000/api/health.
+
+**Terminal 2 — frontend**
+
+```bash
+npm run dev --prefix client
+```
+
+- Frontend: http://localhost:5173
+- API health check: http://localhost:5000/api/health
+
+Create an account to begin. The Vite development proxy forwards API requests to the backend.
 
 ## Demonstration
-1. Register an account and open Service monitors.
-2. Add a monitor with Demo target and click Check now.
-3. Click Simulate failure; perform two checks at least five seconds apart (or wait for scheduled checks).
-4. View the auto-generated incident and SLA in the incident overview. Additional failed checks must not duplicate it.
-5. Click Simulate recovery and run a check after cooldown; the automated incident is resolved.
-6. Add a real public HTTPS endpoint to view response time and actual HTTP results.
 
-Live monitoring is the default in the form; enter the actual endpoint URL explicitly. Demo results are excluded from live dashboard statistics, are labeled simulated and have no measured latency. No environment changes are needed for a new public website in default mode. Only monitor endpoints you are authorized to check. Removing a monitor deletes its check history but retains associated incidents. Actual screenshots or video must be captured from a running application and added here before submission; none are claimed yet.
+### Reproduce an outage safely
 
-## Test
+1. Register and sign in.
+2. Open **Service monitors**, select **Demo monitors**, and click **Add monitor**.
+3. Create a monitor named Checkout API using Demo simulation mode.
+4. Click **Check now** to establish a successful sample.
+5. Select **Simulate failure**, then perform two checks at least five seconds apart (or let the scheduler run).
+6. Open **Incidents** and inspect the automatically created incident, SLA deadline and activity timeline. Further failed checks should not create duplicates.
+7. Return to the monitor, choose **Simulate recovery**, and check again after the cooldown. The linked active incident should resolve.
+8. Open **Analytics** to inspect incident severity and resolution metrics.
+
+### Check a live endpoint
+
+In the Live monitors view, create a monitor with a public HTTPS URL you are authorized to monitor, such as `https://example.com/`. A hostname without a scheme is normalized to HTTPS. No environment changes are required in default monitoring mode.
+
+| Result | Interpretation |
+| --- | --- |
+| HTTP 2xx | Operational |
+| Supported HTTPS redirect | Follow and validate the next destination, up to three hops |
+| HTTP 401, 403, 407, 429 or 451 | Restricted; availability unconfirmed |
+| HTTP 404, 5xx, DNS failure or timeout | Failed endpoint check |
+| Two confirmed failures | Down; an incident is created |
+| Successful check following an outage | Recovery; linked active incident resolves |
+
+Restricted checks do not count as confirmed failures or prove recovery. A failed endpoint check does not necessarily mean an entire website is offline.
+
+### Screenshots and live demo
+
+This repository includes a reproducible demonstration workflow above. Screenshots or a recording from the final running application have not yet been added. No hosted deployment is claimed.
+
+## API reference
+
+All incident and monitor endpoints require a JWT bearer token. Authentication endpoints enforce rate limits.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | /api/health | API health |
+| POST | /api/auth/register | Create account |
+| POST | /api/auth/login | Obtain JWT |
+| GET | /api/auth/me | Validate session |
+| GET | /api/incidents | List owned incidents |
+| POST | /api/incidents | Create incident |
+| PATCH | /api/incidents/:id/status | Update incident status |
+| GET | /api/monitors | List owned monitors and statistics |
+| POST | /api/monitors | Create live or demo monitor |
+| PATCH | /api/monitors/:id | Edit name, target or paused state |
+| POST | /api/monitors/:id/check | Request immediate check |
+| PATCH | /api/monitors/:id/demo | Set simulated result |
+| DELETE | /api/monitors/:id | Remove monitor; retain incidents |
+| GET | /api/monitors/targets | Legacy operator allowlist endpoint |
+
+See [setup and API documentation](docs/setup.md) for configuration and request details.
+
+## Testing
+
+### Run locally
+
+From the repository root:
+
 ```bash
-cd server
-npm test
+npm test --prefix server
+npm test --prefix client
+npm run build --prefix client
 ```
-Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integration tests (creates and drops a uniquely named test database). Otherwise integration tests skip. Run `npm test` and `npm run build` from client. GitHub Actions is configured for both checks using a separate MongoDB service. See [test checklist](docs/test-checklist.md) for manual verification. A workflow configuration is not proof that checks passed.
+
+The database integration test requires `TEST_MONGODB_URI` pointing to a disposable MongoDB instance. It creates and drops a uniquely named test database. Without this variable, the integration test is skipped. Never use production credentials for test runs.
+
+### Verified automated results
+
+The [verified CI run for the final frontend implementation](https://github.com/SaudipJana/OpsPulse/actions/runs/49119715530) recorded:
+
+| Check | Result |
+| --- | --- |
+| Backend tests, including MongoDB integration | 24 passed |
+| Frontend tests | 2 passed |
+| Total | **26 passed, 0 failed, 0 skipped** |
+| Frontend production build | Passed |
+
+Test coverage includes incident transitions, SLA escalation, account isolation, monitor configuration, repeated outages, DNS protection, redirect safety, restricted responses and analytics calculations.
+
+GitHub Actions runs the backend tests with an isolated MongoDB service and checks the frontend tests and build. These results are automated evidence, not a claim that every browser interaction has been manually tested. Use the [manual test checklist](docs/test-checklist.md) for browser verification.
+
+## Code0 development experience
+
+The VS Code Code0 extension was used during development for five recorded activities. The repository preserves the task records and corresponding implementation commits.
+
+| Activity | Outcome | Evidence |
+| --- | --- | --- |
+| Controller refactoring | Extracted authentication and incident handlers from route modules | [Task 1](.code0/tasks/6b1e61e8a25f3964b64a4768.md) |
+| Monitoring security review | Added regression tests for prohibited DNS answers, timeout handling and DNS pinning | [Task 2](.code0/tasks/6b1e629f64032c3550535f11.md) |
+| SLA escalation | Added duplicate-safe escalation, scheduler integration, dashboard indicators and tests | [Task 3](.code0/tasks/6b1e67aa64032c355053614e.md) |
+| API regression coverage | Extended authentication, ownership, repeated outage and recovery tests | [Task 4](.code0/tasks/6b1e69dfa25f3964b64a4aae.md) |
+| Frontend usability | Improved responsive controls, loading states, form feedback and accessibility | [Task 5](.code0/tasks/6b1e6baca25f3964b64a4bb7.md) |
+
+The initial Code0 CI run identified a regression test that incorrectly expected target editing to succeed during an active second outage. The test sequence was corrected with ChatGPT assistance while retaining the production conflict protection. See [PR #7](https://github.com/SaudipJana/OpsPulse/pull/7).
+
+ChatGPT also assisted with initial scaffolding, monitoring, analytics, later frontend refinements, tests and documentation. The [development log](docs/development-log.md) records the evidence and distinguishes tool-assisted changes, automated checks and independent candidate verification. Personal verification notes should reflect actual review and observed results.
 
 ## Security and limitations
-Public DNS hostnames over HTTPS on port 443 are accepted; IP literals, private/special-purpose IPv4 answers, IPv6 and URL credentials are not supported. Up to three HTTPS redirects are followed, with independent URL validation and DNS pinning at each hop. Restricted allowlist mode also applies to redirect targets. Optional strict allowlisting is recommended for public deployments. DNS results are pinned to the connection. Never enter URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Monitor metrics are sample-based, not time-weighted uptime. Confirmed success rate excludes newly recorded inconclusive checks; old samples retain their original classification. Restricted checks preserve the existing failure count and outage identity. HTTP 404 is an endpoint failure, not proof that an entire website is offline. Live and demo monitors have separate views. Paused monitors retain history and do not run checks; pausing does not resolve existing incidents. Incident analytics cover the latest 200 incidents including demo incidents. MTTR uses creation to latest resolution. Do not use this as a production paging system.
 
-## AI development experience
-ChatGPT assisted with the initial scaffold, monitoring implementation and subsequent improvements. Code0 was used for five recorded activities: controller extraction, monitoring security regression tests, automatic SLA escalation, additional API regression tests and frontend usability improvements. The [development log](docs/development-log.md) links the actual Code0 task records and commits, describes the resulting changes, and distinguishes automated checks from the candidate's independent manual verification.
+- Account-owned data is scoped by authenticated user; requests are validated and write operations are rate-limited.
+- Passwords are hashed with bcrypt. JWT sessions are stored in sessionStorage for the current tab with a two-hour expiration.
+- Live monitoring accepts public DNS hostnames over HTTPS on port 443. IP literals, private and special-purpose IPv4 answers, IPv6, URL credentials and fragments are rejected. Each redirect is independently validated and pinned to an approved DNS result.
+- Public deployments should enforce the optional strict allowlist and outbound network restrictions. This application is not a production paging system.
+- Scheduling is single-process and approximate; the backend must remain running. There is no distributed scheduler or shared-team RBAC.
+- Up to 10 monitors per account, 100 retained check samples per monitor, and 200 recent incidents in incident analytics.
+- Success rate is the ratio of confirmed successful retained checks, not time-weighted uptime. Newly recorded inconclusive samples are excluded; older samples retain their original classification.
+- Demo results have no measured network latency and do not contribute to live monitor metrics. Incident analytics include demo incidents.
+- Pausing preserves history and existing incidents. Target changes reset history and require no active linked incidents. Removing a monitor retains incident records.
+- MTTR measures creation to most recent resolution; open incidents are excluded from resolution metrics.
 
 ## Documentation
-[Setup and API](docs/setup.md) · [Testing checklist](docs/test-checklist.md) · [AI development log](docs/development-log.md)
+
+- [Setup, API and deployment guidance](docs/setup.md)
+- [Manual testing checklist](docs/test-checklist.md)
+- [AI-assisted development and Code0 log](docs/development-log.md)
+- [GitHub Actions](https://github.com/SaudipJana/OpsPulse/actions)
+
+---
+
+Built as a practical MERN technical assessment for Frigga Cloud Labs.
