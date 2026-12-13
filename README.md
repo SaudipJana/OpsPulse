@@ -285,16 +285,16 @@ The database integration test requires `TEST_MONGODB_URI` pointing to a disposab
 
 ### Verified automated results
 
-The [verified CI run for the final frontend implementation](https://github.com/SaudipJana/OpsPulse/actions/runs/49119715530) recorded:
+The [verified CI run for the Incident Black Box implementation](https://github.com/SaudipJana/OpsPulse/actions/runs/49145276693) recorded:
 
 | Check | Result |
 | --- | --- |
-| Backend tests, including MongoDB integration | 24 passed |
+| Backend tests, including MongoDB integration | 30 passed |
 | Frontend tests | 2 passed |
-| Total | **26 passed, 0 failed, 0 skipped** |
+| Total | **32 passed, 0 failed, 0 skipped** |
 | Frontend production build | Passed |
 
-Test coverage includes incident transitions, SLA escalation, account isolation, monitor configuration, repeated outages, DNS protection, redirect safety, restricted responses and analytics calculations.
+Test coverage includes incident transitions, SLA escalation, account isolation, monitor configuration, repeated outages, DNS protection, redirect safety, restricted responses, bounded incident evidence, postmortem generation, owner-only evidence access, evidence persistence after monitor deletion and analytics calculations.
 
 GitHub Actions runs the backend tests with an isolated MongoDB service and checks the frontend tests and build. These results are automated evidence, not a claim that every browser interaction has been manually tested. Use the [manual test checklist](docs/test-checklist.md) for browser verification.
 
