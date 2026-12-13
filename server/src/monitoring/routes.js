@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { Monitor } from '../models.js';
-import { allowedTargets } from './health.js';
+import { allowedTargets, normalizeTarget } from './health.js';
 import { presentMonitor, runCheck, removeMonitor, updateMonitor } from './service.js';
 
 const router = Router();
@@ -18,7 +18,8 @@ router.get('/', async (req,res) => {
 router.post('/', writeLimit, async (req,res) => {
   const parsed = input.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Enter a valid monitor name and target' });
-  if (!['demo', ...allowedTargets()].includes(parsed.data.target)) return res.status(400).json({ message: 'Target is not allowlisted' });
+  try { parsed.data.target = normalizeTarget(parsed.data.target); }
+  catch (error) { return res.status(400).json({ message: error.message }); }
   if (await Monitor.countDocuments({ owner: req.userId }) >= 10) return res.status(409).json({ message: 'Limit of 10 monitors per account' });
   const monitor = await Monitor.create({ ...parsed.data, owner: req.userId });
   res.status(201).json(presentMonitor(monitor));
@@ -44,8 +45,9 @@ router.patch('/:id', writeLimit, async (req,res) => {
   const schema = input.partial().extend({ paused: z.boolean().optional() }).refine(v => Object.keys(v).length > 0);
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Provide a valid name, target or pause setting' });
-  if (parsed.data.target !== undefined && !['demo', ...allowedTargets()].includes(parsed.data.target)) {
-    return res.status(400).json({ message: 'Target is not allowlisted' });
+  if (parsed.data.target !== undefined) {
+    try { parsed.data.target = normalizeTarget(parsed.data.target); }
+    catch (error) { return res.status(400).json({ message: error.message }); }
   }
   const result = await updateMonitor(req.params.id, req.userId, parsed.data);
   if (result.error === 'missing') return res.status(404).json({ message: 'Monitor not found' });

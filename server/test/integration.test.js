@@ -55,6 +55,9 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal((await req(incidentPath,'PATCH',{status:'resolved'},token)).status,400);
     assert.equal((await req(incidentPath,'PATCH',{status:'resolved',resolution:'Fixed'},token)).status,200);
     assert.equal((await req('/monitors','POST',{name:'Forbidden',target:'http://127.0.0.1'},token)).status,400);
+    const typed=await req('/monitors','POST',{name:'Typed URL',target:'www.example.org'},token);
+    assert.equal(typed.status,201);assert.equal(typed.body.target,'https://www.example.org/');
+    assert.equal((await req('/monitors/'+typed.body._id,'DELETE',undefined,token)).status,200);
     const created=await req('/monitors','POST',{name:'Demo API',target:'demo'},token);
     assert.equal(created.status,201);
     const id=created.body._id, path='/monitors/'+id;

@@ -10,7 +10,7 @@ async function start() {
       process.env.JWT_SECRET.startsWith('replace-with')) {
     throw new Error('Set MONGODB_URI and a random JWT_SECRET (32+ characters) in .env');
   }
-  allowedTargets();
+  if (process.env.MONITOR_RESTRICT_TARGETS === 'true') allowedTargets();
   await mongoose.connect(process.env.MONGODB_URI);
   await Promise.all([User.init(), Incident.init(), Monitor.init()]);
   const stopScheduler = startScheduler();

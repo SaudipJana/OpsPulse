@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import { Resolver } from 'node:dns/promises';
-import { allowedTargets, isPublicIPv4, nextHealthState, summarize, checkHealth } from '../src/monitoring/health.js';
+import { allowedTargets, normalizeTarget, isPublicIPv4, nextHealthState, summarize, checkHealth } from '../src/monitoring/health.js';
 
 test('allowlist rejects insecure URLs, credentials and nonstandard ports', () => {
   for (const url of ['http://example.com','https://user:pass@example.com','https://example.com:444','https://example.com/#x']) {
@@ -121,4 +121,16 @@ test('the approved DNS answer is pinned to the HTTPS request', async t => {
   assert.deepEqual(pinned, { address: '8.8.8.8', family: 4 });
   assert.equal(timeoutMs, 5000);
   assert.equal(requestOptions.signal, timeoutSignal);
+});
+
+test('typed HTTPS hostnames normalize and unsafe URL forms are rejected', () => {
+  assert.equal(normalizeTarget('www.example.org'),'https://www.example.org/');
+  assert.equal(normalizeTarget('https://www.example.org/health'),'https://www.example.org/health');
+  for(const target of ['http://example.org','https://localhost','https://127.0.0.1','https://[::1]','https://169.254.169.254','https://example.org:8443','https://user:pass@example.org','https://example.org/#x','https://service.internal','https://demo']) assert.throws(()=>normalizeTarget(target));
+});
+test('optional operator allowlist still restricts typed targets', () => {
+  const old=process.env.MONITOR_RESTRICT_TARGETS, list=process.env.MONITOR_ALLOWED_URLS;
+  process.env.MONITOR_RESTRICT_TARGETS='true';process.env.MONITOR_ALLOWED_URLS='https://example.org/';
+  try {assert.equal(normalizeTarget('example.org'),'https://example.org/');assert.throws(()=>normalizeTarget('other.example.org'));}
+  finally {if(old===undefined)delete process.env.MONITOR_RESTRICT_TARGETS;else process.env.MONITOR_RESTRICT_TARGETS=old;if(list===undefined)delete process.env.MONITOR_ALLOWED_URLS;else process.env.MONITOR_ALLOWED_URLS=list;}
 });
