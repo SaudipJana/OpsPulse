@@ -5,7 +5,7 @@ OpsPulse is a MERN application for reporting technical incidents, tracking SLA d
 ## Features
 - Register/sign in with JWT authentication; bcrypt password hashing.
 - Create manual incidents, search/filter, change status, record resolution and audit timeline.
-- Severity-based SLA deadlines (4/8/24/72 hours).
+- Severity-based SLA deadlines (4/8/24/72 hours), with automatic escalation and a timestamped activity entry for overdue unresolved incidents.
 - Monitor approved HTTPS services with a roughly one-minute background schedule, manual checks, status history and measured response time.
 - Open one automated incident after two consecutive failed checks; resolve it on recovery.
 - Deterministic demo mode for simulating failures/recovery without network requests.
@@ -33,6 +33,7 @@ flowchart LR
 client/src/           React dashboard, monitor panel, API wrapper
 server/src/           Express composition, models, validation, startup
 server/src/routes/    Authentication and incident endpoints
+server/src/controllers/ Authentication and incident handlers
 server/src/middleware/ JWT verification, validation and HTTP errors
 server/src/monitoring/ Health check logic, scheduler, monitor routes
 server/test/          Unit and database integration tests
@@ -85,7 +86,7 @@ Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integ
 Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, and tab-scoped browser sessions (two-hour JWT lifetime). Monitor metrics are sample-based, not time-weighted uptime. Paused monitors retain history and do not run checks; pausing does not resolve existing incidents. Incident analytics cover the latest 200 incidents including demo incidents. MTTR uses creation to latest resolution. Do not use this as a production paging system.
 
 ## AI development experience
-ChatGPT assisted with the initial scaffold and monitoring implementation. Code0 activity must be personally performed and accurately documented by the candidate. See [development log](docs/development-log.md) for the proposed tasks and recording template. No Code0 activity is claimed as completed.
+ChatGPT assisted with the initial scaffold, monitoring implementation and subsequent improvements. Code0 was used for five recorded activities: controller extraction, monitoring security regression tests, automatic SLA escalation, additional API regression tests and frontend usability improvements. The [development log](docs/development-log.md) links the actual Code0 task records and commits, describes the resulting changes, and distinguishes automated checks from the candidate's independent manual verification.
 
 ## Documentation
 [Setup and API](docs/setup.md) · [Testing checklist](docs/test-checklist.md) · [AI development log](docs/development-log.md)
