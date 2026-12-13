@@ -99,6 +99,11 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal(secondOutage.status,'open');
     assert.notEqual(secondOutage.outageKey,firstOutage.outageKey);
     assert.equal((await req('/monitors','GET',undefined,other)).body.length,0);
+    assert.equal((await req(path,'PATCH',{target:'https://example.com/'},token)).status,409);
+    assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
+    assert.equal((await check()).status,'up');
+    incidents=await req('/incidents','GET',undefined,token);
+    assert.equal(incidents.body.find(i=>i._id===secondOutage._id).status,'resolved');
     const edited=await req(path,'PATCH',{target:'https://example.com/'},token);
     assert.equal(edited.status,200);
     assert.equal(edited.body.status,'pending');
@@ -107,7 +112,7 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal((await req(path,'DELETE',undefined,other)).status,404);
     assert.equal((await req(path,'DELETE',undefined,token)).status,200);
     assert.equal((await req('/monitors','GET',undefined,token)).body.length,0);
-    assert.equal((await req('/incidents','GET',undefined,token)).body.filter(i=>i.monitorId===id).length,1);
+    assert.equal((await req('/incidents','GET',undefined,token)).body.filter(i=>i.monitorId===id).length,2);
   } finally {
     if(server)await new Promise(resolve=>server.close(resolve));
     await mongoose.connection.dropDatabase();
