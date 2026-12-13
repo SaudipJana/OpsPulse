@@ -14,7 +14,7 @@ export async function runCheck(id, owner) {
   inFlight.add(key);
   try {
     const monitor = await Monitor.findOne({ _id: id, ...(owner ? { owner } : {}) });
-    if (!monitor) return null;
+    if (!monitor || monitor.paused) return null;
     if (monitor.lastCheckedAt && Date.now() - monitor.lastCheckedAt.getTime() < 5000) return presentMonitor(monitor);
     const sample = await checkHealth(monitor);
     const now = new Date();
@@ -59,13 +59,41 @@ export async function removeMonitor(id, owner) {
   } finally { inFlight.delete(key); }
 }
 
+// Serialize configuration changes with checks in the single-process scheduler.
+export async function updateMonitor(id, owner, changes) {
+  const key = String(id);
+  if (inFlight.has(key)) return { error: 'busy' };
+  inFlight.add(key);
+  try {
+    const monitor = await Monitor.findOne({ _id: id, owner });
+    if (!monitor) return { error: 'missing' };
+    if (changes.target !== undefined && changes.target !== monitor.target) {
+      if (await Incident.exists({ monitorId: id, owner, status: { $in: ['open','investigating'] } })) {
+        return { error: 'outage' };
+      }
+      // Never mix samples from different endpoints.
+      monitor.target = changes.target;
+      monitor.status = 'pending';
+      monitor.failures = 0;
+      monitor.failureSince = null;
+      monitor.lastCheckedAt = null;
+      monitor.history = [];
+      monitor.demoHealthy = true;
+    }
+    if (changes.name !== undefined) monitor.name = changes.name;
+    if (changes.paused !== undefined) monitor.paused = changes.paused;
+    await monitor.save();
+    return { monitor: presentMonitor(monitor) };
+  } finally { inFlight.delete(key); }
+}
+
 export function startScheduler() {
   let running = false, stopped = false;
   async function tick() {
     if (running || stopped) return;
     running = true;
     try {
-      const due = await Monitor.find({ $or: [{ lastCheckedAt: null },
+      const due = await Monitor.find({ paused: { $ne: true }, $or: [{ lastCheckedAt: null },
         { lastCheckedAt: { $lte: new Date(Date.now() - 60000) } }] })
         .sort({ lastCheckedAt: 1 }).limit(30).select('_id').lean();
       for (let i = 0; i < due.length && !stopped; i += 5) {
