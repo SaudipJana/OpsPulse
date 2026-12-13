@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
+import { Monitor } from '../models.js';
+import { allowedTargets } from './health.js';
+import { presentMonitor, runCheck } from './service.js';
+
+const router = Router();
+const writeLimit = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  message: { message: 'Too many monitor changes; try again later' } });
+const input = z.object({ name: z.string().trim().min(2).max(100), target: z.string().max(500) }).strict();
+router.get('/targets', (_req,res) => res.json(['demo', ...allowedTargets()]));
+router.get('/', async (req,res) => {
+  const monitors = await Monitor.find({ owner: req.userId }).sort({ createdAt: -1 }).lean();
+  res.json(monitors.map(presentMonitor));
+});
+router.post('/', writeLimit, async (req,res) => {
+  const parsed = input.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Enter a valid monitor name and target' });
+  if (!['demo', ...allowedTargets()].includes(parsed.data.target)) return res.status(400).json({ message: 'Target is not allowlisted' });
+  if (await Monitor.countDocuments({ owner: req.userId }) >= 10) return res.status(409).json({ message: 'Limit of 10 monitors per account' });
+  const monitor = await Monitor.create({ ...parsed.data, owner: req.userId });
+  res.status(201).json(presentMonitor(monitor));
+});
+router.param('id', (req,res,next,id) => mongoose.isValidObjectId(id) ? next() : res.status(400).json({ message: 'Invalid monitor ID' }));
+router.post('/:id/check', writeLimit, async (req,res) => {
+  if (!await Monitor.exists({ _id: req.params.id, owner: req.userId })) return res.status(404).json({ message: 'Monitor not found' });
+  const monitor = await runCheck(req.params.id, req.userId);
+  if (!monitor) return res.status(409).json({ message: 'A check is already running; try again shortly' });
+  res.json(monitor);
+});
+router.patch('/:id/demo', writeLimit, async (req,res) => {
+  const parsed = z.object({ healthy: z.boolean() }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Provide healthy: true or false' });
+  const monitor = await Monitor.findOneAndUpdate({ _id: req.params.id, owner: req.userId, target: 'demo' },
+    { $set: { demoHealthy: parsed.data.healthy } }, { new: true });
+  if (!monitor) return res.status(404).json({ message: 'Demo monitor not found' });
+  res.json(presentMonitor(monitor));
+});
+export default router;

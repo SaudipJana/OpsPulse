@@ -1,0 +1,73 @@
+import https from 'node:https';
+import { Resolver } from 'node:dns/promises';
+import { isIPv4 } from 'node:net';
+import { performance } from 'node:perf_hooks';
+
+export function allowedTargets(raw = process.env.MONITOR_ALLOWED_URLS || 'https://example.com/') {
+  return [...new Set(raw.split(',').map(value => value.trim()).filter(Boolean).map(value => {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) {
+      throw new Error('Monitor allowlist must contain plain HTTPS URLs on port 443');
+    }
+    return url.href;
+  }))];
+}
+
+export function isPublicIPv4(ip) {
+  if (!isIPv4(ip)) return false;
+  const [a,b,c] = ip.split('.').map(Number);
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99))) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113));
+}
+
+export async function checkHealth(monitor) {
+  if (monitor.target === 'demo') {
+    return { ok: monitor.demoHealthy, statusCode: monitor.demoHealthy ? 200 : 503,
+      durationMs: null, reason: monitor.demoHealthy ? 'Simulated success' : 'Simulated failure' };
+  }
+  const started = performance.now();
+  const result = (ok, statusCode, reason) => ({
+    ok, statusCode, reason, durationMs: Math.round(performance.now() - started)
+  });
+  try {
+    if (!allowedTargets().includes(monitor.target)) return result(false, null, 'Endpoint removed from allowlist');
+    const url = new URL(monitor.target);
+    const resolver = new Resolver({ timeout: 2000, tries: 1 });
+    const addresses = isIPv4(url.hostname) ? [url.hostname] : await resolver.resolve4(url.hostname);
+    if (!addresses.length || addresses.some(ip => !isPublicIPv4(ip))) {
+      return result(false, null, 'Endpoint resolves to a prohibited address');
+    }
+    // Pin the approved DNS result to this connection. Do not follow redirects or read response bodies.
+    const status = await new Promise((resolve, reject) => {
+      const req = https.request(url, {
+        method: 'GET', family: 4, agent: false, signal: AbortSignal.timeout(5000),
+        lookup: (_hostname, options, callback) => options.all
+          ? callback(null, [{ address: addresses[0], family: 4 }])
+          : callback(null, addresses[0], 4)
+      }, res => { resolve(res.statusCode); res.destroy(); });
+      req.on('error', reject);
+      req.end();
+    });
+    return result(status >= 200 && status < 300, status, 'HTTP ' + status);
+  } catch (error) {
+    return result(false, null, error.name === 'AbortError' ? 'Request timed out' : 'Network or TLS error');
+  }
+}
+
+export function nextHealthState(previous, sample, now) {
+  const failures = sample.ok ? 0 : previous.failures + 1;
+  const failureSince = sample.ok ? null : previous.failureSince || now;
+  return { failures, failureSince, status: sample.ok ? 'up' : failures >= 2 ? 'down' : 'degraded',
+    outageKey: failures >= 2 ? new Date(failureSince).toISOString() : null };
+}
+
+export function summarize(history) {
+  const successes = history.filter(x => x.ok).length;
+  const measured = history.filter(x => Number.isFinite(x.durationMs));
+  return { samples: history.length, successRate: history.length ? 100 * successes / history.length : null,
+    averageMs: measured.length ? Math.round(measured.reduce((s,x) => s+x.durationMs,0) / measured.length) : null };
+}

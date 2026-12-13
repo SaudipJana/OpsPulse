@@ -21,8 +21,32 @@ const incidentSchema = new Schema({
   dueAt: { type: Date, required: true },
   resolvedAt: { type: Date, default: null },
   resolution: { type: String, default: '', maxlength: 2000 },
+  monitorId: { type: Schema.Types.ObjectId, ref: 'Monitor' },
+  outageKey: String,
   activity: [activitySchema]
 }, { timestamps: true });
 incidentSchema.index({ owner: 1, createdAt: -1 });
+incidentSchema.index({ monitorId: 1, outageKey: 1 }, { unique: true,
+  partialFilterExpression: { monitorId: { $exists: true }, outageKey: { $exists: true } } });
+
+const checkSchema = new Schema({
+  ok: { type: Boolean, required: true },
+  statusCode: { type: Number, default: null },
+  durationMs: { type: Number, default: null },
+  reason: String,
+  at: { type: Date, required: true }
+}, { _id: false });
+const monitorSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  name: { type: String, required: true, maxlength: 100 },
+  target: { type: String, required: true },
+  demoHealthy: { type: Boolean, default: true },
+  status: { type: String, enum: ['pending','up','degraded','down'], default: 'pending' },
+  failures: { type: Number, default: 0 },
+  failureSince: { type: Date, default: null },
+  lastCheckedAt: { type: Date, default: null, index: true },
+  history: { type: [checkSchema], default: [] }
+}, { timestamps: true });
+export const Monitor = mongoose.model('Monitor', monitorSchema);
 export const User = mongoose.model('User', userSchema);
 export const Incident = mongoose.model('Incident', incidentSchema);

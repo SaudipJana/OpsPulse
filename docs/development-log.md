@@ -1,16 +1,25 @@
 # Development log
 
 ## AI assistance disclosure
-The initial incident-management scaffold was drafted with ChatGPT. Code0 has not been used or verified by ChatGPT. The candidate must personally use Code0 and record actual results below.
+ChatGPT assisted with the incident-management scaffold, monitoring modules, frontend health panel, documentation and test code. The candidate must independently review and verify this work. Code0 has not been used by ChatGPT and no completed Code0 activity is claimed.
 
-## Proposed Code0 activities (not yet completed)
-1. Review/refactor the incident routes into controllers and route modules.
-2. Add integration tests for authentication, validation and cross-user access.
-3. Implement safe allowlisted service health checks and timeout handling.
-4. Implement scheduled checks and deduplicated incident generation.
-5. Verify and improve frontend loading/error states and accessibility.
+## Suggested Code0 tasks (not yet completed)
+1. Review and refactor Express incident routes into controllers without changing behavior. Verify existing tests.
+2. Review HTTPS allowlist and DNS pinning; add a regression test for a blocked target.
+3. Review scheduler overlap and cooldown behavior; write an additional test or fix an identified issue.
+4. Review monitor recovery/idempotency and add a regression test for a second outage after recovery.
+5. Improve frontend accessibility or loading/error handling and verify the UI manually.
 
-For each completed activity record: date, actual prompt/task, Code0 suggestion, independent verification (commands and results), changes made, and outcome.
+## Record each actual Code0 task
+- Date:
+- Task and exact prompt:
+- Code0 suggestion:
+- What I accepted, changed or rejected:
+- Independent verification (commands, observed results):
+- Final outcome:
+- Commit or file link:
 
-## Limitations
-Current MVP manages incidents scoped to individual accounts. It has no shared teams, role-based assignment, real service monitoring, automated escalations, or persistent sessions. Incident list is limited to the latest 200 records; dashboard metrics reflect that list. Tests are written, not yet confirmed passing. Do not expose secrets in screenshots, commits or logs.
+Repeat for 3–5 activities actually performed. Include actual results rather than invented prompts or screenshots.
+
+## Known limitations
+See README and test checklist. Do not expose secrets in screenshots, commits or logs.

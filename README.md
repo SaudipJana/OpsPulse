@@ -1,2 +1,88 @@
 # OpsPulse
-A MERN-based incident management and automated API health monitoring platform.
+
+OpsPulse is a MERN application for reporting technical incidents, tracking SLA deadlines, and detecting service outages through scheduled health checks. It is designed as a small operations workspace for developers.
+
+## Features
+- Register/sign in with JWT authentication; bcrypt password hashing.
+- Create manual incidents, search/filter, change status, record resolution and audit timeline.
+- Severity-based SLA deadlines (4/8/24/72 hours).
+- Monitor approved HTTPS services with a roughly one-minute background schedule, manual checks, status history and measured response time.
+- Open one automated incident after two consecutive failed checks; resolve it on recovery.
+- Deterministic demo mode for simulating failures/recovery without network requests.
+- Dashboard with recent check success rates, latency trend, incident counts and SLA breaches.
+- Account-scoped API authorization, request validation, error handling, rate limiting, and server-controlled endpoint allowlist.
+
+## Technology
+MongoDB (Mongoose), Express, React (Vite), Node.js 20+, Zod, bcryptjs, JWT, Lucide React, CSS and Node's test runner.
+
+## Architecture
+```mermaid
+flowchart LR
+  UI[React dashboard] --> API[Express API]
+  API --> DB[(MongoDB)]
+  Scheduler[Node scheduler] --> Monitor[Health check service]
+  API --> Monitor
+  Monitor --> Endpoint[Approved HTTPS endpoint or demo]
+  Monitor --> DB
+  Monitor --> Incident[Incident lifecycle]
+  Incident --> DB
+```
+
+```text
+client/src/           React dashboard, monitor panel, API wrapper
+server/src/           Express, models, validation, startup
+server/src/monitoring/ Health check logic, scheduler, monitor routes
+server/test/          Unit and database integration tests
+docs/                 Setup, test checklist and AI development log
+```
+
+## Run locally
+Requirements: Node.js 20+ (22 recommended), npm, MongoDB Atlas or a local MongoDB instance.
+
+```bash
+git clone https://github.com/SaudipJana/OpsPulse.git
+cd OpsPulse/server
+npm install
+```
+
+Copy `.env.example` to `.env`, configure MONGODB_URI, and generate a random JWT secret:
+```bash
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+```
+Set JWT_SECRET to the output. Never commit .env. The optional MONITOR_ALLOWED_URLS is a comma-separated list of exact HTTPS URLs approved by the operator; defaults to https://example.com/. Start backend:
+```bash
+npm run dev
+```
+In another terminal from the repository root:
+```bash
+cd client
+npm install
+npm run dev
+```
+Visit http://localhost:5173. Backend health endpoint: http://localhost:5000/api/health.
+
+## Demonstration
+1. Register an account and open Service monitors.
+2. Add a monitor with Demo target and click Check now.
+3. Click Simulate failure; perform two checks at least five seconds apart (or wait for scheduled checks).
+4. View the auto-generated incident and SLA in the incident overview. Additional failed checks must not duplicate it.
+5. Click Simulate recovery and run a check after cooldown; the automated incident is resolved.
+6. Add the real approved HTTPS endpoint to view response time and actual HTTP results.
+
+Demo results are labeled simulated and have no measured latency. Actual screenshots or video must be captured from a running application and added here before submission; none are claimed yet.
+
+## Test
+```bash
+cd server
+npm test
+```
+Set TEST_MONGODB_URI to a disposable test MongoDB instance to run database integration tests (creates and drops a uniquely named test database). Otherwise integration tests skip. Run `npm run build` from client. GitHub Actions is configured for both checks using a separate MongoDB service. See [test checklist](docs/test-checklist.md) for manual verification. A workflow configuration is not proof that checks passed.
+
+## Security and limitations
+Only exact allowlisted HTTPS targets on port 443 are accepted; private/special-purpose IPv4 addresses, IPv6, URL credentials and redirects are not supported. DNS results are pinned to the connection. Never allowlist URLs containing secret tokens. Production deployments also need outbound network restrictions. Single-process scheduler, approximate cadence, up to 100 retained samples per monitor, up to 200 recent incidents, no shared-team RBAC, no monitor deletion, and in-memory browser sessions. Metrics are sample-based, not time-weighted uptime. Do not use this as a production paging system.
+
+## AI development experience
+ChatGPT assisted with the initial scaffold and monitoring implementation. Code0 activity must be personally performed and accurately documented by the candidate. See [development log](docs/development-log.md) for the proposed tasks and recording template. No Code0 activity is claimed as completed.
+
+## Documentation
+[Setup and API](docs/setup.md) · [Testing checklist](docs/test-checklist.md) · [AI development log](docs/development-log.md)

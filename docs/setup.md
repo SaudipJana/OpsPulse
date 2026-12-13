@@ -40,3 +40,15 @@ POST /api/incidents
 PATCH /api/incidents/:id/status
 
 SLA policy (demo): critical 4h, high 8h, medium 24h, low 72h. Reopened incidents retain the original deadline.
+
+## Monitoring API (JWT required)
+- GET /api/monitors/targets — allowed target options
+- GET /api/monitors — list account-owned monitors with statistics
+- POST /api/monitors — {name, target}; target is demo or an exact allowlisted HTTPS URL
+- POST /api/monitors/:id/check — run an immediate check (five-second cooldown; returns current state during cooldown)
+- PATCH /api/monitors/:id/demo — {healthy: true/false}; only for demo targets
+
+Scheduler scans every ten seconds and checks services due for a check (at least sixty seconds since last check). It runs in the backend process only. Two consecutive failures create an incident with a stable outage key. Recovery resolves the associated active incident. Success rates cover the retained samples only.
+
+## Deployment guidance
+Run a single always-on backend process with MongoDB Atlas. Set CLIENT_ORIGIN to the exact frontend origin. Build the frontend with VITE_API_URL pointing to your backend's /api (e.g. https://your-api.example.com/api). Configure HTTPS, a secure JWT_SECRET, Atlas IP allowlist, and outbound network restrictions. Sleeping/free-tier instances cannot guarantee uninterrupted checks. No deployment is currently claimed.
