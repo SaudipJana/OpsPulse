@@ -289,24 +289,24 @@ The database integration test requires `TEST_MONGODB_URI` pointing to a disposab
 
 ### Verified automated results
 
-The [verified CI run for the Incident Black Box implementation](https://github.com/SaudipJana/OpsPulse/actions/runs/49145276693) recorded:
+The [verified CI run on main after merging Code0 Intelligent Incident Analysis](https://github.com/SaudipJana/OpsPulse/actions/runs/49251225063) on December 14, 2026 recorded:
 
 | Check | Result |
 | --- | --- |
-| Backend tests, including MongoDB integration | 30 passed |
+| Backend tests, including MongoDB integration | 37 passed |
 | Frontend tests | 2 passed |
-| Total | **32 passed, 0 failed, 0 skipped** |
+| Total | **39 passed, 0 failed, 0 skipped** |
 | Frontend production build | Passed |
 
 Test coverage includes incident transitions, SLA escalation, account isolation, monitor configuration, repeated outages, DNS protection, redirect safety, restricted responses, bounded incident evidence, postmortem generation, owner-only evidence access, evidence persistence after monitor deletion and analytics calculations.
 
-The Intelligent Incident Analysis implementation was locally verified on 2026-12-14: server tests **36 passed, 1 skipped, 0 failed** (the `TEST_MONGODB_URI` integration test was skipped because the variable was unset); client tests **2 passed, 0 failed**; the production build succeeded with **1,587 modules transformed**. The integration test was not run and no database was accessed.
+The Intelligent Incident Analysis implementation was locally verified on 2026-12-14: server tests **36 passed, 1 skipped, 0 failed** (the `TEST_MONGODB_URI` integration test was skipped because the variable was unset); client tests **2 passed, 0 failed**; the production build succeeded with **1,587 modules transformed**. The local integration test was not run and no database was accessed during that local test run. The subsequent GitHub Actions run on main passed all 37 backend tests, including isolated MongoDB integration, and both frontend tests.
 
 GitHub Actions runs the backend tests with an isolated MongoDB service and checks the frontend tests and build. These results are automated evidence, not a claim that every browser interaction has been manually tested. Use the [manual test checklist](docs/test-checklist.md) for browser verification.
 
 ## Code0 development experience
 
-The VS Code Code0 extension was used during development for five recorded activities. The repository preserves the task records and corresponding implementation commits.
+The VS Code Code0 extension was used for six recorded activities. Five core assessment examples are controller refactoring, monitoring security regression tests, SLA escalation, API regression coverage and Intelligent Incident Analysis. Frontend usability is documented as supplementary work. All six original task records remain available.
 
 | Activity | Outcome | Evidence |
 | --- | --- | --- |
@@ -314,8 +314,10 @@ The VS Code Code0 extension was used during development for five recorded activi
 | Monitoring security review | Added regression tests for prohibited DNS answers, timeout handling and DNS pinning | [Task 2](.code0/tasks/6b1e629f64032c3550535f11.md) |
 | SLA escalation | Added duplicate-safe escalation, scheduler integration, dashboard indicators and tests | [Task 3](.code0/tasks/6b1e67aa64032c355053614e.md) |
 | API regression coverage | Extended authentication, ownership, repeated outage and recovery tests | [Task 4](.code0/tasks/6b1e69dfa25f3964b64a4aae.md) |
-| Frontend usability | Improved responsive controls, loading states, form feedback and accessibility | [Task 5](.code0/tasks/6b1e6baca25f3964b64a4bb7.md) |
+| Frontend usability (supplementary) | Improved responsive controls, loading states, form feedback and accessibility | [Task 5](.code0/tasks/6b1e6baca25f3964b64a4bb7.md) |
 | Intelligent incident analysis | Added explainable latency anomaly, flapping and evidence-based failure analysis to Black Box reports and downloads | [Task 6](.code0/tasks/6b1fae6bd7eb80308e12cd30.md) |
+
+The Intelligent Incident Analysis contribution is preserved in [original Code0 implementation commit `402c9ee`](https://github.com/SaudipJana/OpsPulse/commit/402c9eed360e5803ffa46bf7c7de71e5e0afea03), merged into main by [merge commit `4198e34`](https://github.com/SaudipJana/OpsPulse/commit/4198e34f7b35c71b5f507354d13f187baf1a6ad2). The implementation changed eight files, adding 254 lines and seven unit tests, plus integration assertions. See the [branch CI](https://github.com/SaudipJana/OpsPulse/actions/runs/49250853994) and [main CI](https://github.com/SaudipJana/OpsPulse/actions/runs/49251225063). The commit is authored by the repository owner; the Code0 task record documents the tool-assisted work, rather than implying a separate GitHub contributor account.
 
 The initial Code0 CI run identified a regression test that incorrectly expected target editing to succeed during an active second outage. The test sequence was corrected with ChatGPT assistance while retaining the production conflict protection. See [PR #7](https://github.com/SaudipJana/OpsPulse/pull/7).
 
