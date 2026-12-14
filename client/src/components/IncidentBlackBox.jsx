@@ -11,6 +11,11 @@ function duration(ms){
   return seconds<60?seconds+'s':Math.floor(seconds/60)+'m '+seconds%60+'s';
 }
 function outcome(event){return event.type==='activity'?'Incident':event.inconclusive?'Restricted':event.ok?'Success':'Failure';}
+function classificationLabel(type){
+  return ({dns:'DNS failure',http_5xx:'HTTP server error',timeout:'Timeout',
+    network_tls:'Network/TLS error',restricted:'Restricted response',http_other:'Other HTTP response',
+    simulated:'Simulated failure',unclassified:'Unclassified failure'})[type]||type;
+}
 function Latency({events}){
   const measured=events.filter(e=>e.type==='check'&&Number.isFinite(e.durationMs));
   if(!measured.length)return <p className="blackbox-note">No measured latency in the selected evidence.</p>;
@@ -27,12 +32,36 @@ function Latency({events}){
   </svg>;
 }
 function downloadReport(incident,r){
+  const analysis=r.analysis||{};
+  const latency=analysis.latency||{};
+  const flapping=analysis.flapping||{};
+  const categories=analysis.failures?.categories||[];
   const lines=['# Incident postmortem: '+incident.title,'','Service: '+incident.service,'Mode: '+r.mode,'Incident status: '+incident.status,
     'First observed failure: '+date(r.firstFailureAt),'Incident detected: '+date(r.capturedAt),'Observed recovery: '+date(r.recoveredAt),
     'Observed failure-to-recovery interval: '+duration(r.observedMs),'Detection delay: '+duration(r.detectionMs),
     'Captured checks: '+r.totalChecks,'Confirmed failures: '+r.failedChecks,'Restricted checks: '+r.restrictedChecks,
     'Peak captured duration: '+(r.peakMs==null?'Not measured':r.peakMs+' ms'),
     'Omitted older captured checks: '+r.omittedChecks,'Pre-capture evidence incomplete: '+(r.incompleteAtStart?'Yes':'Not detected'),
+    '','## Intelligent incident analysis','### Latency anomaly',
+    latency.available
+      ? 'Baseline: '+latency.baselineCount+' successful checks; median '+latency.medianMs+' ms; MAD '+latency.madMs+' ms; explainable threshold '+latency.thresholdMs+' ms ('+latency.thresholdExplanation+').'
+      : 'Unavailable: '+(latency.reason||'Insufficient evidence.'),
+    ...(latency.available?(latency.anomalies.length
+      ? latency.anomalies.map(a=>'- Above threshold: '+date(a.at)+' | '+a.durationMs+' ms | '+a.reason)
+      : ['- No captured check exceeded the calculated threshold.']):[]),
+    '### Flapping',
+    flapping.available
+      ? (flapping.flapping?'Repeated health-state transitions detected':'No repeated health-state transitions detected')+
+        ' across '+flapping.confirmedCheckCount+' confirmed checks; '+flapping.transitionCount+
+        ' transition(s), threshold '+flapping.minimumTransitions+'. Mode: '+flapping.mode+'.'
+      : 'Unavailable: '+(flapping.reason||'Insufficient evidence.'),
+    ...(flapping.transitions||[]).map(t=>'- '+date(t.at)+' | '+t.from+' → '+t.to),
+    '### Failure classifications',
+    ...(categories.length?categories.flatMap(c=>[
+      '- '+classificationLabel(c.type)+' ('+c.count+')',
+      ...c.evidence.map(e=>'  - '+date(e.at)+' | '+(e.statusCode??'No HTTP status')+' | '+e.reason),
+      ...(c.suggestion?['  - Suggested investigation: '+c.suggestion]:[])
+    ]):['- No failure classifications in the captured evidence.']),
     '','## Findings and suggested investigation',...r.findings.map(f=>'- '+f),'','## Limitations',r.limitation,
     '','## Retained evidence and incident activity',...r.events.map(e=>'- '+date(e.at)+' | '+e.phase+' | '+outcome(e)+' | '+e.reason),
     '','## Recorded resolution',incident.resolution||'No resolution notes recorded.'];
@@ -48,6 +77,8 @@ export default function IncidentBlackBox({incident,session,onLogout}){
   if(!report.available)return <p className="blackbox-note">{report.reason}</p>;
   const r=report,limit=cursor===null?r.events.length:Math.min(cursor,r.events.length);
   const visible=r.events.slice(0,limit);
+  const analysis=r.analysis||{},latency=analysis.latency||{},flapping=analysis.flapping||{};
+  const categories=analysis.failures?.categories||[];
   return <section className="blackbox" aria-label="Incident Black Box">
     <div className="history-heading"><div><h3><Activity size={18}/> Incident Black Box</h3><small>{r.mode==='demo'?'Simulation evidence':'Captured monitoring evidence'}</small></div><span className={'tag '+(r.recoveredAt?'up':'pending')}>{r.recoveredAt?'Recovery observed':'Recovery not observed'}</span></div>
     {error&&<div role="alert" className="error">{error}</div>}
@@ -62,6 +93,23 @@ export default function IncidentBlackBox({incident,session,onLogout}){
       <ol className="blackbox-timeline" aria-label="Evidence timeline">{visible.map((e,i)=><li key={i}><span className={'tag '+(e.type==='activity'?'pending':e.inconclusive?'restricted':e.ok?'up':'down')}>{outcome(e)}</span><div><strong>{e.phase} · {e.reason}</strong><small>{date(e.at)}{e.durationMs!=null?' · '+e.durationMs+' ms':''}</small></div></li>)}</ol>
     </div>
     <div className="blackbox-findings"><h3>Evidence-based postmortem</h3><small>{r.recoveredAt?'Observed outage summary':'Preliminary report — recovery not observed'}</small><ul>{r.findings.map(f=><li key={f}>{f}</li>)}</ul><p className="blackbox-note">{r.limitation} {r.restrictedChecks} restricted check(s) captured.</p></div>
+    <div className="blackbox-analysis">
+      <h3>Intelligent incident analysis</h3>
+      <article className="analysis-result">
+        <h4>Latency anomaly</h4>
+        {latency.available?<><p>Baseline: {latency.baselineCount} successful checks · median {latency.medianMs} ms · MAD {latency.madMs} ms.</p><p>Explainable threshold: <strong>{latency.thresholdMs} ms</strong> — {latency.thresholdExplanation}</p>{latency.anomalies.length?<ul>{latency.anomalies.map((a,i)=><li key={i}>{date(a.at)} · {a.durationMs} ms · {a.reason}</li>)}</ul>:<p className="blackbox-note">No captured check exceeded the calculated threshold.</p>}</>:<p className="blackbox-note">{latency.reason||'Not enough captured evidence to assess latency.'}</p>}
+      </article>
+      <article className="analysis-result">
+        <h4>Flapping detection</h4>
+        {flapping.available?<><p><strong>{flapping.flapping?'Repeated transitions detected':'No repeated transitions detected'}</strong> across {flapping.confirmedCheckCount} confirmed checks ({flapping.transitionCount} transitions; threshold {flapping.minimumTransitions}). Mode: {flapping.mode}.</p>{flapping.transitions.length>0&&<ul>{flapping.transitions.map((t,i)=><li key={i}>{date(t.at)} · {t.from} → {t.to}</li>)}</ul>}</>:<p className="blackbox-note">{flapping.reason||'Not enough confirmed checks to assess flapping.'}</p>}
+      </article>
+      <article className="analysis-result">
+        <h4>Observed failure classifications</h4>
+        {r.mode==='demo'&&<p className="blackbox-note">Simulation evidence only; these results do not describe an external service.</p>}
+        {categories.length?<ul>{categories.map(category=><li key={category.type}><strong>{classificationLabel(category.type)} · {category.count}</strong><ul>{category.evidence.map((e,i)=><li key={i}>{date(e.at)} · {e.statusCode??'No HTTP status'} · {e.reason}</li>)}</ul>{category.suggestion&&<p><strong>Suggested investigation:</strong> {category.suggestion}</p>}</li>)}</ul>:<p className="blackbox-note">No failure classifications in the captured evidence.</p>}
+      </article>
+      <p className="blackbox-note">These are observed patterns and investigation suggestions, not a root-cause diagnosis. Restricted responses are not counted as confirmed failures.</p>
+    </div>
     <div className="filters"><button onClick={()=>downloadReport(incident,r)}><Download size={16}/> Download postmortem</button><button className="secondary" disabled={refreshing} onClick={()=>refresh({force:true})}><RefreshCw size={15}/> Refresh evidence</button></div>
   </section>;
 }

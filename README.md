@@ -6,7 +6,7 @@
 ![MERN](https://img.shields.io/badge/Stack-MERN-3159cb)
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933)
 ![React](https://img.shields.io/badge/React-19-087ea4)
-![Code0](https://img.shields.io/badge/Code0-5%20recorded%20activities-3159cb)
+![Code0](https://img.shields.io/badge/Code0-6%20recorded%20activities-3159cb)
 
 OpsPulse is a full-stack MERN application built for the **Frigga Cloud Labs Software Developer Intern technical assessment**. It helps developers monitor public HTTPS services, detect endpoint failures, manage incidents and track service-level agreement (SLA) deadlines.
 
@@ -41,10 +41,14 @@ When a new automated outage incident is created, OpsPulse copies up to 10 pre-ou
 
 - Open an automated incident and select **Open Incident Black Box**.
 - Inspect the first observed failure, detection delay, observed failure-to-recovery interval, confirmed failure count and peak captured duration.
+- Review Intelligent Incident Analysis: latency outliers are compared with at least five successful pre-outage checks using `median + max(3 × MAD, 50% of median, 1 ms)`. The report shows the sample count, median, median absolute deviation, exact threshold and each measured outlier.
+- Flapping is reported only with at least six confirmed health checks and four or more healthy/unhealthy transitions. Inconclusive restricted responses are excluded from transitions.
+- Failure classifications include observed DNS failures, HTTP 5xx responses, timeouts, network/TLS errors and restricted responses, with their recorded codes/reasons and evidence-linked investigation suggestions.
 - Replay retained health checks and incident activity using a timeline slider. Live checks include a measured-duration graph; simulated checks never claim real latency.
-- Download an evidence-based Markdown postmortem with recorded findings, suggested investigation steps, resolution notes and limitations.
+- Download an evidence-based Markdown postmortem with detected patterns, supporting samples, threshold calculations, suggested investigation steps, resolution notes and limitations.
 - Evidence survives monitor history rollover, endpoint changes and monitor deletion. The latest 120 outage samples are retained, with cumulative captured counts and peak duration; omitted samples and detected gaps are disclosed.
 - Recovery is based on an actual successful check, not merely a manual incident status change. Findings are deterministic and do not claim to identify the underlying root cause.
+- Latency anomaly detection is unavailable for demo monitors or fewer than five successful baseline measurements. Flapping requires six confirmed checks; reports disclose insufficient samples rather than infer a pattern. Demo failures are labeled simulated; restricted responses neither prove failure nor recovery.
 
 Evidence capture applies to newly generated automated incidents; older incidents and manual reports are not retroactively assigned fabricated samples. No external AI service is required.
 
@@ -296,6 +300,8 @@ The [verified CI run for the Incident Black Box implementation](https://github.c
 
 Test coverage includes incident transitions, SLA escalation, account isolation, monitor configuration, repeated outages, DNS protection, redirect safety, restricted responses, bounded incident evidence, postmortem generation, owner-only evidence access, evidence persistence after monitor deletion and analytics calculations.
 
+The Intelligent Incident Analysis implementation was locally verified on 2026-12-14: server tests **36 passed, 1 skipped, 0 failed** (the `TEST_MONGODB_URI` integration test was skipped because the variable was unset); client tests **2 passed, 0 failed**; the production build succeeded with **1,587 modules transformed**. The integration test was not run and no database was accessed.
+
 GitHub Actions runs the backend tests with an isolated MongoDB service and checks the frontend tests and build. These results are automated evidence, not a claim that every browser interaction has been manually tested. Use the [manual test checklist](docs/test-checklist.md) for browser verification.
 
 ## Code0 development experience
@@ -309,6 +315,7 @@ The VS Code Code0 extension was used during development for five recorded activi
 | SLA escalation | Added duplicate-safe escalation, scheduler integration, dashboard indicators and tests | [Task 3](.code0/tasks/6b1e67aa64032c355053614e.md) |
 | API regression coverage | Extended authentication, ownership, repeated outage and recovery tests | [Task 4](.code0/tasks/6b1e69dfa25f3964b64a4aae.md) |
 | Frontend usability | Improved responsive controls, loading states, form feedback and accessibility | [Task 5](.code0/tasks/6b1e6baca25f3964b64a4bb7.md) |
+| Intelligent incident analysis | Added explainable latency anomaly, flapping and evidence-based failure analysis to Black Box reports and downloads | [Task 6](.code0/tasks/6b1fae6bd7eb80308e12cd30.md) |
 
 The initial Code0 CI run identified a regression test that incorrectly expected target editing to succeed during an active second outage. The test sequence was corrected with ChatGPT assistance while retaining the production conflict protection. See [PR #7](https://github.com/SaudipJana/OpsPulse/pull/7).
 

@@ -99,6 +99,11 @@ test('authenticated incident and monitor workflow, isolation and outage recovery
     assert.equal(captured.body.failedChecks,3);
     assert.equal(captured.body.recoveredAt,null);
     assert.equal(captured.body.peakMs,null);
+    assert.equal(captured.body.analysis.latency.available,false);
+    assert.match(captured.body.analysis.latency.reason,/Simulated/);
+    assert.equal(captured.body.analysis.flapping.mode,'simulated');
+    assert.equal(captured.body.analysis.failures.mode,'simulated');
+    assert.equal(captured.body.analysis.failures.categories[0].type,'simulated');
     assert.equal((await req(path,'PATCH',{target:'https://example.com/'},token)).status,409);
     assert.equal((await req('/incidents','GET',undefined,other)).body.length,0);
     assert.equal((await req(path+'/demo','PATCH',{healthy:true},token)).status,200);
