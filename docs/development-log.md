@@ -2,7 +2,7 @@
 
 ## AI assistance disclosure
 
-ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor controls, route refactor, documentation and test code. Code0 was subsequently used through the VS Code extension. The following six activities are supported by Code0 task records and repository changes. This summary is based on repository evidence, not invented transcripts or personal verification claims.
+ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor controls, route refactor, documentation and test code. Code0 was subsequently used through the VS Code extension. The following six activities are supported by Code0 task records and repository changes. For the assessment's three-to-five activity requirement, the five core examples are activities 1, 2, 3, 4 and 6; activity 5 is supplementary. This summary is based on repository evidence, not invented transcripts or personal verification claims.
 
 ## Activity 1 — Controller refactoring
 
@@ -36,7 +36,7 @@ ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor 
 - Verification: run integration tests against an isolated database. The initial CI run exposed an incorrect expectation when changing a monitor target during a second active outage. ChatGPT corrected the test sequence to check the expected conflict, recover the service, then allow the target change, retaining both incident records.
 - [Code0 implementation commit](https://github.com/SaudipJana/OpsPulse/commit/fe4c6cc383ece2f7c99c3aa3579a4a0b4903bc80)
 
-## Activity 5 — Frontend usability
+## Activity 5 — Frontend usability (supplementary)
 
 - [Code0 task](../.code0/tasks/6b1e6baca25f3964b64a4bb7.md)
 - Objective: improve dashboard states and responsive controls while preserving functionality.
@@ -58,6 +58,10 @@ Incident Black Box was implemented separately from the recorded Code0 tasks. It 
 - Objective: add explainable anomaly, flapping and failure-symptom analysis to the existing Incident Black Box.
 - Outcome: latency comparisons require at least five successful pre-outage measurements and use `median + max(3 × MAD, 50% of median, 1 ms)` as the threshold. Flapping requires six confirmed outcomes and at least four state transitions; restricted checks are excluded. DNS, HTTP 5xx, timeout, network/TLS and restricted evidence are classified from stored sample reasons/codes, with bounded suggestions and no asserted root cause. Demo evidence remains labeled simulated. Analysis is displayed in the Black Box and included in its Markdown postmortem.
 - Verification on 2026-12-14: `npm test --prefix server` — 36 passed, 1 skipped, 0 failed; `npm test --prefix client` — 2 passed, 0 failed; `npm run build --prefix client` — passed, 1,587 modules transformed. The isolated MongoDB integration test was skipped because `TEST_MONGODB_URI` was unset; no database was accessed.
+
+- [Original Code0 implementation commit](https://github.com/SaudipJana/OpsPulse/commit/402c9eed360e5803ffa46bf7c7de71e5e0afea03) — eight changed files, 254 additions, seven new unit tests and extended integration assertions. Authored by the repository owner; no separate agent identity is claimed.
+- [Merge commit on main](https://github.com/SaudipJana/OpsPulse/commit/4198e34f7b35c71b5f507354d13f187baf1a6ad2).
+- Independent automated CI evidence: [branch run](https://github.com/SaudipJana/OpsPulse/actions/runs/49250853994) and [merged main run](https://github.com/SaudipJana/OpsPulse/actions/runs/49251225063) both passed 37 backend tests (including isolated MongoDB integration), two frontend tests and the production build; zero failures or skips. These results do not replace personal review or manual browser verification.
 
 ## Known limitations
 
