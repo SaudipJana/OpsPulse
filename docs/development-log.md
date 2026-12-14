@@ -2,7 +2,7 @@
 
 ## AI assistance disclosure
 
-ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor controls, route refactor, documentation and test code. Code0 was subsequently used through the VS Code extension. The following five activities are supported by completed Code0 task records and actual repository changes. This summary is based on repository evidence, not invented transcripts or personal verification claims.
+ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor controls, route refactor, documentation and test code. Code0 was subsequently used through the VS Code extension. The following six activities are supported by Code0 task records and repository changes. This summary is based on repository evidence, not invented transcripts or personal verification claims.
 
 ## Activity 1 — Controller refactoring
 
@@ -48,9 +48,16 @@ ChatGPT assisted with the initial MERN scaffold, monitoring, analytics, monitor 
 
 For each activity, add the actual files you reviewed, suggestions accepted or rejected, commands executed, observed results and what you learned. Use your own experience and do not claim checks you did not perform. GitHub Actions results are automated evidence, not a substitute for personal understanding or manual checks.
 
-## Subsequent ChatGPT-assisted addition
+## Incident Black Box foundation
 
-Incident Black Box was implemented separately after the five recorded Code0 tasks. It adds bounded incident-owned monitoring evidence, an owner-scoped report endpoint, chronological replay and a deterministic downloadable postmortem. It does not represent an additional Code0 activity. Verify with the automated tests and the actual demo workflow.
+Incident Black Box was implemented separately from the recorded Code0 tasks. It adds bounded incident-owned monitoring evidence, an owner-scoped report endpoint, chronological replay and a deterministic downloadable postmortem. Activity 6 extends that existing foundation; it does not change the original evidence ownership or capture model.
+
+## Activity 6 — Intelligent Incident Analysis
+
+- [Code0 task](../.code0/tasks/6b1fae6bd7eb80308e12cd30.md)
+- Objective: add explainable anomaly, flapping and failure-symptom analysis to the existing Incident Black Box.
+- Outcome: latency comparisons require at least five successful pre-outage measurements and use `median + max(3 × MAD, 50% of median, 1 ms)` as the threshold. Flapping requires six confirmed outcomes and at least four state transitions; restricted checks are excluded. DNS, HTTP 5xx, timeout, network/TLS and restricted evidence are classified from stored sample reasons/codes, with bounded suggestions and no asserted root cause. Demo evidence remains labeled simulated. Analysis is displayed in the Black Box and included in its Markdown postmortem.
+- Verification on 2026-12-14: `npm test --prefix server` — 36 passed, 1 skipped, 0 failed; `npm test --prefix client` — 2 passed, 0 failed; `npm run build --prefix client` — passed, 1,587 modules transformed. The isolated MongoDB integration test was skipped because `TEST_MONGODB_URI` was unset; no database was accessed.
 
 ## Known limitations
 

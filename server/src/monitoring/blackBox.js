@@ -10,6 +10,82 @@ function peak(samples){
   const values=samples.map(s=>s.durationMs).filter(Number.isFinite);
   return values.length?Math.max(...values):null;
 }
+const median=values=>{
+  const sorted=[...values].sort((a,b)=>a-b);
+  const middle=Math.floor(sorted.length/2);
+  return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+};
+function analyzeLatency(baseline,samples,mode){
+  const successful=baseline.filter(s=>s.ok&&!s.inconclusive&&Number.isFinite(s.durationMs)&&s.durationMs>=0);
+  if(mode==='demo')return {available:false,reason:'Simulated monitors do not measure real network latency.',baselineCount:successful.length,anomalies:[]};
+  if(successful.length<5)return {available:false,reason:'At least 5 successful pre-outage latency samples are required.',baselineCount:successful.length,anomalies:[]};
+  const values=successful.map(s=>s.durationMs);
+  const center=median(values),mad=median(values.map(value=>Math.abs(value-center)));
+  const thresholdMs=center+Math.max(3*mad,center*.5,1);
+  const anomalies=samples.filter(s=>!s.inconclusive&&Number.isFinite(s.durationMs)&&s.durationMs>=0&&s.durationMs>thresholdMs)
+    .map(s=>({at:s.at,durationMs:s.durationMs,reason:s.reason,statusCode:s.statusCode}));
+  return {available:true,baselineCount:values.length,medianMs:center,madMs:mad,
+    thresholdMs,thresholdExplanation:'Baseline median + the larger of 3×MAD, 50% of the median, or 1 ms.',
+    anomalies};
+}
+function analyzeFlapping(baseline,samples,mode){
+  const checks=[...baseline,...samples].filter(s=>!s.inconclusive)
+    .sort((a,b)=>time(a.at)-time(b.at));
+  const transitions=[];
+  for(let i=1;i<checks.length;i++){
+    if(checks[i].ok!==checks[i-1].ok)transitions.push({
+      at:checks[i].at,from:checks[i-1].ok?'healthy':'unhealthy',
+      to:checks[i].ok?'healthy':'unhealthy'
+    });
+  }
+  const enough=checks.length>=6;
+  return {available:enough,flapping:enough&&transitions.length>=4,
+    mode:mode==='demo'?'simulated':'live',confirmedCheckCount:checks.length,
+    transitionCount:transitions.length,minimumChecks:6,minimumTransitions:4,
+    reason:enough?null:'At least 6 confirmed health checks are required.',
+    transitions};
+}
+function classifyFailures(samples,mode){
+  if(mode==='demo')return {mode:'simulated',categories:[{type:'simulated',count:samples.filter(isFailure).length,
+    evidence:samples.filter(isFailure).map(s=>({at:s.at,reason:s.reason,statusCode:s.statusCode}))}]};
+  const groups=new Map();
+  for(const sample of samples){
+    let type;
+    if(sample.inconclusive)type='restricted';
+    else if(sample.ok)continue;
+    else if(sample.reason?.includes('DNS lookup failed'))type='dns';
+    else if(sample.reason?.toLowerCase().includes('timed out'))type='timeout';
+    else if(sample.reason?.includes('Network or TLS error'))type='network_tls';
+    else if(sample.statusCode>=500&&sample.statusCode<600)type='http_5xx';
+    else if(Number.isFinite(sample.statusCode))type='http_other';
+    else type='unclassified';
+    if(!groups.has(type))groups.set(type,[]);
+    groups.get(type).push({at:sample.at,statusCode:sample.statusCode,reason:sample.reason});
+  }
+  const suggestions={
+    dns:'Check DNS records, authoritative responses and resolver availability.',
+    timeout:'Compare observed latency with upstream capacity and network path measurements.',
+    network_tls:'Inspect connectivity, TLS configuration and certificate validity.',
+    http_5xx:'Correlate the observed server errors with service logs and recent deployments.',
+    http_other:'Verify the endpoint path and expected HTTP response behavior.',
+    restricted:'Review endpoint access controls; restricted responses do not confirm an outage.',
+    unclassified:'Review the recorded response evidence; the available sample does not support a specific category.'
+  };
+  return {mode:'live',categories:[...groups].map(([type,evidence])=>({
+    type,count:evidence.length,evidence,suggestion:suggestions[type]
+  }))};
+}
+export function analyzeIncidentEvidence(box){
+  if(!box)return {
+    latency:{available:false,reason:'No captured monitoring evidence is available.',baselineCount:0,anomalies:[]},
+    flapping:{available:false,flapping:false,mode:'live',confirmedCheckCount:0,transitionCount:0,
+      minimumChecks:6,minimumTransitions:4,reason:'No captured monitoring evidence is available.',transitions:[]},
+    failures:{mode:'live',categories:[]}
+  };
+  return {latency:analyzeLatency(box.baseline||[],box.samples||[],box.mode),
+    flapping:analyzeFlapping(box.baseline||[],box.samples||[],box.mode),
+    failures:classifyFailures(box.samples||[],box.mode)};
+}
 export function beginEvidence(monitor,outageKey,sample){
   const onset=new Date(outageKey);
   const history=monitor.history.map(plain);
@@ -44,6 +120,7 @@ export function buildPostmortem(incident){
   if(!box)return {available:false,reason:incident.monitorId?
     'This incident predates evidence capture. Its activity timeline remains available.':
     'Manually reported incidents do not have linked monitoring evidence.'};
+  const analysis=analyzeIncidentEvidence(box);
   const observedMs=box.recoveredAt?Math.max(0,time(box.recoveredAt)-time(box.firstFailureAt)):null;
   const detectionMs=Math.max(0,time(box.capturedAt)-time(box.firstFailureAt));
   const failures=box.samples.filter(isFailure);
@@ -69,6 +146,6 @@ export function buildPostmortem(incident){
     peakMs:box.peakMs,baselineCount:box.baseline.length,
     omittedChecks:Math.max(0,box.totalChecks-box.samples.length),
     incompleteAtStart:box.incompleteAtStart,events,
-    findings:hints,
+    findings:hints,analysis,
     limitation:'External checks show observed symptoms, not the underlying root cause or exact outage boundaries.'};
 }
